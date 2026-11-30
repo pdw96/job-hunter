@@ -22,7 +22,7 @@ const SOURCE = `[학력]
 - SNS 채널 운영을 총괄
 - 신규 고객 유입 캠페인을 주도하여 매출 30% 향상에 기여
 - 고객 설문을 설계하고 결과를 정리했다
-사용 금지: "ERP 구축 주도"
+사용 금지: "행사 기획 주도"
 
 [프로젝트]
 브랜드 리뉴얼 TF 2023.06 ~ 2023.09
@@ -69,7 +69,7 @@ const jobAnswer = (over: Record<string, unknown> = {}) => ({
   endMonth: "2024-02",
   isOngoing: false,
   duties: ["SNS 채널 운영을 총괄"],
-  bannedPhrases: ["ERP 구축 주도", "지어낸 표현"],
+  bannedPhrases: ["행사 기획 주도", "지어낸 표현"],
   roleClaims: [],
   scenes: [
     scene({ title: "신규 고객 캠페인", actions: "신규 고객 유입 캠페인을 주도하여 매출 30% 향상에 기여" }),
@@ -134,7 +134,7 @@ test("메뉴별로 나눈 답을 계획으로 만든다. 프로젝트는 같은 
   expect(plan.education[0]).toMatchObject({ schoolName: "한국대학교", location: null, gpa: null, gpaScale: null });
   expect(result.skipped).toBe(0);
   // 원본에 글자 그대로 있는 금지 표현만 남는다
-  expect(plan.jobs[0].input.bannedPhrases).toEqual(["ERP 구축 주도"]);
+  expect(plan.jobs[0].input.bannedPhrases).toEqual(["행사 기획 주도"]);
   // 경력의 담당 업무에서 과장 낱말을 주장으로 잡는다
   expect(plan.jobs[0].claims.some((claim) => claim.quote === "SNS 채널 운영을 총괄")).toBe(true);
 });

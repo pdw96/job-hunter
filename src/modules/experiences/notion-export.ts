@@ -15,7 +15,7 @@ export const MAX_GROUP_CHARS = 40_000;
 
 const isPage = (path: string) => /\.md$/i.test(path) && !path.split("/").some((part) => part === "__MACOSX" || part.startsWith("._"));
 const depth = (path: string) => path.split("/").length;
-// "이름 4154…(32자리).md" → "이름". 이 이름의 폴더에 하위 페이지가 들어 있다
+// "이름 0a0a…(32자리).md" → "이름". 이 이름의 폴더에 하위 페이지가 들어 있다
 const folderOf = (path: string) => path.replace(/\.md$/i, "").replace(/\s+[0-9a-f]{32}$/i, "");
 const fileName = (path: string) => folderOf(path).split("/").pop() ?? "";
 

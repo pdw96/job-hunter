@@ -176,11 +176,11 @@ test("주장으로 훑지 않는 칸에 지어낸 숫자가 있으면 그 구절
 });
 
 test("금지 표현은 원본에 글자 그대로 있는 것만 받는다", async () => {
-  const notion = `${source}\n\n## [하위 페이지] 사용 금지 표현\n- 🚫 "전 품목" (→ 6~15개 품목)\n- 🚫 "ERP 구축 주도"`;
-  const draft = record({ bannedPhrases: ["전 품목", "ERP 구축 주도", "AI가 지어낸 표현", " 전 품목 "] });
+  const notion = `${source}\n\n## [하위 페이지] 사용 금지 표현\n- 🚫 "전 창고" (→ 3개 창고)\n- 🚫 "행사 기획 주도"`;
+  const draft = record({ bannedPhrases: ["전 창고", "행사 기획 주도", "AI가 지어낸 표현", " 전 창고 "] });
   const result = await importExperiences(db, createFakeAi([{ records: [draft], more: false }]), "u1", notion, now);
   if (!result.ok) throw new Error("가져오기 실패");
-  expect((await getExperience(db, "u1", result.created[0].id))?.bannedPhrases).toEqual(["전 품목", "ERP 구축 주도"]);
+  expect((await getExperience(db, "u1", result.created[0].id))?.bannedPhrases).toEqual(["전 창고", "행사 기획 주도"]);
 });
 
 test("한도를 넘긴 초안은 버리지 않고 한도에 맞춰 저장하며, 본문이 잘렸으면 알린다", async () => {
