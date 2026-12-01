@@ -356,15 +356,10 @@ const SCENE_LONG_LABELS = {
   evidenceNote: "증빙·확인 메모",
 } as const;
 
-export function validateScene(input: unknown): Result<SceneInput> {
-  const raw = asRaw(input);
-  const errors: Errors<SceneInput> = {};
+export type SceneBodyInput = Omit<SceneInput, "head">;
 
-  const h = asRaw(raw.head);
-  const headKind = pick(HEAD_KINDS, h.kind);
-  const headId = text(h.id);
-  if (headKind === null || headId === null) errors.head = "사례가 속할 경력·학교·교육 과정·활동·프로젝트를 골라 주세요";
-
+// 머리 검사를 뺀 장면 검사. errors에 오류를 모으고, 값은 항상 만들어 돌려준다
+function sceneBody(raw: Raw, errors: Errors<SceneInput>): SceneBodyInput {
   const title = shortText(errors, "title", raw.title, "제목", true) ?? "";
   const isOngoing = raw.isOngoing === true;
   const { startMonth, endMonth } = period(errors, raw, { forceNoEnd: isOngoing });
@@ -391,8 +386,7 @@ export function validateScene(input: unknown): Result<SceneInput> {
 
   const bannedPhrases = bannedList(errors, "bannedPhrases", raw.bannedPhrases);
 
-  return done(errors, {
-    head: { kind: headKind!, id: headId! },
+  return {
     title,
     startMonth,
     endMonth,
@@ -407,7 +401,27 @@ export function validateScene(input: unknown): Result<SceneInput> {
     bannedPhrases,
     evidenceNote: long.evidenceNote,
     tags,
-  });
+  };
+}
+
+// 항목 표의 성과(result)가 쓴다: 머리 검사 없이 나머지 칸만 본다
+export function validateSceneBody(input: unknown): Result<SceneBodyInput> {
+  const errors: Errors<SceneInput> = {};
+  const value = sceneBody(asRaw(input), errors);
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, value };
+}
+
+export function validateScene(input: unknown): Result<SceneInput> {
+  const raw = asRaw(input);
+  const errors: Errors<SceneInput> = {};
+
+  const h = asRaw(raw.head);
+  const headKind = pick(HEAD_KINDS, h.kind);
+  const headId = text(h.id);
+  if (headKind === null || headId === null) errors.head = "사례가 속할 경력·학교·교육 과정·활동·프로젝트를 골라 주세요";
+
+  const body = sceneBody(raw, errors);
+  return done(errors, { head: { kind: headKind!, id: headId! }, ...body });
 }
 
 // 이 칸들이 바뀌면 내용이 바뀐 것으로 보고 본인 확인을 푼다. project의 parent는 넣지 않는다

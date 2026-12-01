@@ -5,12 +5,13 @@ import type { EvidenceCandidate } from "./evidence";
 import { type Fact, type FactsByKind, listFacts } from "./facts-repo";
 import type { Metric } from "./input";
 import type { Kind, Scope } from "./options";
-import type { CourseInput, CredentialInput, EducationInput, GapInput, ProjectInput } from "./record-input";
-import { CREDENTIAL_TYPE_LABELS, DEGREE_LABELS, type HeadKind, SCHOOL_STATUS_LABELS } from "./record-options";
+import type { EducationInput, ProjectInput } from "./record-input";
+import type { HeadKind } from "./record-options";
 import { statuses } from "./rubric-store";
 import { coursePeriod, educationPeriod, headOfRow } from "./scene-head";
 import { narrowerScope, sceneState, sceneUsable, versionHash } from "./scene-rules";
 import { scenes } from "./schema";
+import { byRecent, type CareerItemSource, type CareerSource, courseLines, credentialLines, educationLines, gapLines, HEAD_RESUME_KIND, joined, scopeIn, unique } from "./source-lines";
 import type { VerificationState } from "./verification";
 import type { ResumeSource, WritingSource } from "./writing";
 
@@ -42,30 +43,8 @@ type Head = Period & {
   createdAt: Date;
 };
 
-const HEAD_RESUME_KIND: Record<HeadKind, Kind> = { job: "job", project: "project", activity: "other", education: "other", course: "training" };
 const RESUME_HEAD_KINDS: HeadKind[] = ["job", "project", "activity"];
 const GAP_NAME = "공백 기간";
-const unique = (list: string[]) => [...new Set(list)];
-
-const scopeIn = (trackScopes: Record<string, Scope>, trackId: string): Scope => trackScopes[trackId] ?? "use";
-const joined = (parts: (string | null | undefined)[], separator: string) => {
-  const kept = parts.filter((part): part is string => typeof part === "string" && part !== "");
-  return kept.length > 0 ? kept.join(separator) : null;
-};
-
-// 시작 월 최근 순, 시작 월이 없는 것은 아래, 같으면 만든 때 최근 순(옛 원천과 같다)
-function byRecent<T>(items: { item: T; start: string | null; createdAt: Date }[]): T[] {
-  return [...items]
-    .sort((a, b) => {
-      if (a.start !== b.start) {
-        if (a.start === null) return 1;
-        if (b.start === null) return -1;
-        return a.start < b.start ? 1 : -1;
-      }
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    })
-    .map(({ item }) => item);
-}
 
 function factName(fact: Fact): string {
   switch (fact.kind) {
@@ -263,17 +242,6 @@ export async function listSceneWritingSources(db: Db, userId: string, trackId: s
 // 이력 사실 하나를 코드가 쓴 줄로
 type FactLines = Period & { id: string; kind: Kind; name: string; codeLines: string[]; contentVersion: number; trackScopes: Record<string, Scope>; createdAt: Date };
 
-function educationLines(v: EducationInput): string[] {
-  const gpa = v.gpa ? ` · 학점 ${v.gpaScale ? `${v.gpa}/${v.gpaScale}` : v.gpa}` : "";
-  return [`${joined([v.major, DEGREE_LABELS[v.degree], SCHOOL_STATUS_LABELS[v.status]], " · ")}${gpa}`];
-}
-function courseLines(v: CourseInput): string[] {
-  const first = joined([v.institution, v.hours !== null ? `${v.hours}시간` : null], " · ");
-  return [first, v.learned].filter((line): line is string => line !== null && line !== "");
-}
-const credentialLines = (v: CredentialInput): string[] => [joined([CREDENTIAL_TYPE_LABELS[v.type], v.issuer, v.score], " · ") as string];
-const gapLines = (v: GapInput): string[] => (v.note ? [v.note] : []);
-
 // 확인된 학력·교육 과정·자격·공백. withGaps가 아니면 공백은 뺀다(채점 근거)
 function factLines(facts: FactsByKind, withGaps: boolean): FactLines[] {
   const common = (fact: Fact) => ({ id: fact.id, name: factName(fact), contentVersion: fact.contentVersion, trackScopes: fact.trackScopes, createdAt: fact.createdAt });
@@ -302,7 +270,7 @@ function factLines(facts: FactsByKind, withGaps: boolean): FactLines[] {
       startMonth: fact.value.month,
       endMonth: null,
       isOngoing: false,
-      codeLines: credentialLines(fact.value),
+      codeLines: credentialLines(fact.value.type, fact.value),
     })),
     // 공백은 끝 월이 없으면 진행 중, 두 월이 모두 없으면 기간 없음
     ...(withGaps
@@ -381,21 +349,7 @@ export async function listRecordResumeSources(db: Db, userId: string, trackId: s
   return byRecent(items);
 }
 
-// 경력기술서의 항목 하나. WritingSource 칸을 그대로 가져 describeSource·knownNumbers·emphasisText에 넘길 수 있다
-export type CareerItemSource = WritingSource & { itemKind: "scene" | "project"; tools: string[]; scope: "use" | "summary" };
-export type CareerSource = {
-  id: string; // 경력 id
-  company: string;
-  department: string | null;
-  title: string | null;
-  startMonth: string | null;
-  endMonth: string | null;
-  isOngoing: boolean;
-  duties: string[];
-  contentVersion: number; // 경력의 contentVersion(머리만)
-  scope: "use" | "summary";
-  items: CareerItemSource[]; // 최근 순
-};
+export type { CareerItemSource, CareerSource } from "./source-lines";
 
 // 확인된 경력(제외 아님)마다 회사 하나. 항목은 ① 머리가 그 경력인 확인된 장면, ② 소속이 그 경력인 확인된 프로젝트.
 // 개인·학교·교육 과정 프로젝트와 활동은 넣지 않는다. 범위는 경력과 항목 중 좁은 것이고, 제외면 빠진다

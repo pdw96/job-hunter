@@ -5,8 +5,8 @@ import type { Db } from "@/db/types";
 import type { AiRequest } from "@/modules/ai/client";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { user } from "@/modules/auth/schema";
-import { createFact } from "@/modules/experiences/facts-repo";
 import type { CourseInput } from "@/modules/experiences/record-input";
+import { createFactItem } from "@/modules/experiences/test-items";
 import type { AppliedScore, PostingAnalysis } from "@/modules/postings/analysis";
 import { validatePosting } from "@/modules/postings/input";
 import { companyKey } from "@/modules/postings/company";
@@ -166,8 +166,8 @@ test("AI 호출이 실패하면 그 까닭을 돌려주고 asks를 바꾸지 않
 
 test("AI에 보내는 글에 [내 기록]이 있고 확인되지 않은 기록은 없다", async () => {
   const { id } = await addQuestion(["motive"]);
-  await createFact(db, "u1", "course", course, { confirmed: true });
-  await createFact(db, "u1", "course", { ...course, name: "비밀 미확인 과정" }, { confirmed: false });
+  await createFactItem(db, "u1", "course", course, { confirmed: true });
+  await createFactItem(db, "u1", "course", { ...course, name: "비밀 미확인 과정" }, { confirmed: false });
   const ai = fakeAi([item()]);
   await makeAsks(db, ai, "u1", id, ["motive"], now);
   expect(ai.requests).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/types";
 import { type AiClient, type AiFailure, runAi } from "@/modules/ai/client";
@@ -15,6 +16,11 @@ import {
 import { createFact } from "./facts-repo";
 import { numbersIn } from "./grounding";
 import { isMonth } from "./input";
+import { insertItemClaims } from "./item-claims-repo";
+import type { ItemPeriod } from "./item-input";
+import type { ItemKind } from "./item-kinds";
+import { createItem } from "./items-repo";
+import { itemClaims } from "./schema";
 import { type Kind, KIND_LABELS, LIMITS, type Scope } from "./options";
 import { RECORD_IMPORT_SYSTEM } from "./prompts";
 import { insertRecordClaims } from "./record-claims-repo";
@@ -42,6 +48,7 @@ import {
 } from "./record-options";
 import { fitScene, sceneDraftSchema } from "./scene-interview";
 import { createScene } from "./scenes-repo";
+import { coursePeriod, educationPeriod } from "./scene-head";
 
 // 새 구조로 가져오기. 글을 AI가 메뉴별(이력 사실, 머리, 장면)로 나누고, 코드가 검사한 뒤 미확인 기록과 주장으로 저장한다.
 // 가져온 글은 AI가 쓴 것일 수 있으므로 내용을 사실로 취급하지 않는다(import.ts와 같은 규칙).
@@ -457,16 +464,102 @@ export async function saveImportPlan(
   });
 }
 
-// 글을 새 구조로 가져온다. 모두 미확인으로, 주장과 함께 저장한다
+export type CreatedImportItem = { kind: ItemKind; id: string; name: string };
+
+const omitKeys = <T extends object, K extends keyof T>(value: T, keys: readonly K[]): Omit<T, K> => {
+  const copy = { ...value };
+  for (const key of keys) delete copy[key];
+  return copy;
+};
+
+// 계획을 항목(experiences_items)으로 한 트랜잭션에서 모두 만든다. 모두 미확인(source import)이다
+export async function saveImportPlanAsItems(db: Db, userId: string, plan: ImportPlan): Promise<CreatedImportItem[]> {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const created: CreatedImportItem[] = [];
+
+    async function add<K extends ItemKind>(
+      kind: K,
+      parentId: string | null,
+      period: ItemPeriod,
+      details: Parameters<typeof createItem<K>>[2]["details"],
+      name: string,
+      claims: PreparedClaims = [],
+    ): Promise<string> {
+      const result = await createItem(t, userId, { kind, parentId, period, details, source: "import" });
+      if (!result.ok) throw new Error("가져오기 계획의 소속을 찾을 수 없습니다");
+      await insertItemClaims(t, userId, result.id, claims);
+      created.push({ kind, id: result.id, name });
+      return result.id;
+    }
+    async function results(parentId: string, list: PreparedScene[]) {
+      for (const { input, claims } of list) {
+        const period = { startMonth: input.startMonth, endMonth: input.endMonth, isOngoing: input.isOngoing };
+        await add("result", parentId, period, omitKeys(input, ["startMonth", "endMonth", "isOngoing"]), input.title, claims);
+      }
+    }
+    const own = (input: { startMonth: string | null; endMonth: string | null; isOngoing: boolean }): ItemPeriod => ({
+      startMonth: input.startMonth,
+      endMonth: input.endMonth,
+      isOngoing: input.isOngoing,
+    });
+
+    const ids: Record<LegacyParentKind, string[]> = { job: [], education: [], course: [] };
+    for (const input of plan.education) {
+      const details = omitKeys(input, ["startMonth", "endMonth"]);
+      ids.education.push(await add("education", null, educationPeriod(input), details, input.schoolName));
+    }
+    for (const input of plan.courses) {
+      ids.course.push(await add("course", null, coursePeriod(input), omitKeys(input, ["startMonth", "endMonth"]), input.name));
+    }
+    for (const input of plan.credentials) {
+      const period = { startMonth: input.month, endMonth: null, isOngoing: false };
+      const base = omitKeys(input, ["type", "month"]);
+      if (input.type === "award") await add("award", null, period, { ...base, relatedItemId: null }, input.name);
+      else await add(input.type, null, period, base, input.name);
+    }
+    for (const input of plan.gaps) {
+      const period = { startMonth: input.startMonth, endMonth: input.endMonth, isOngoing: input.startMonth !== null && input.endMonth === null };
+      const name = input.startMonth ? `공백 ${input.startMonth} ~ ${input.endMonth ?? "진행 중"}` : "공백";
+      await add("gap", null, period, omitKeys(input, ["startMonth", "endMonth"]), name);
+    }
+    for (const job of plan.jobs) {
+      const id = await add("job", null, own(job.input), omitKeys(job.input, ["startMonth", "endMonth", "isOngoing", "duties"]), job.input.company);
+      ids.job.push(id);
+      for (const line of job.input.duties) {
+        const name = line.trim();
+        if (name !== "") await add("duty", id, { startMonth: null, endMonth: null, isOngoing: false }, { name }, name);
+      }
+      // 담당 업무를 만들 때 맞춰진 주장을 계획의 주장(AI가 찾은 것 포함)으로 바꾼다
+      await t.delete(itemClaims).where(eq(itemClaims.itemId, id));
+      await insertItemClaims(t, userId, id, job.claims);
+      await results(id, job.scenes);
+    }
+    for (const project of plan.projects) {
+      const parentId = project.parentIndex ? (ids[project.parentIndex.kind][project.parentIndex.index] ?? null) : null;
+      const details = omitKeys(project.input, ["startMonth", "endMonth", "isOngoing", "parent"]);
+      const id = await add("project", parentId, own(project.input), details, project.input.name, project.claims);
+      await results(id, project.scenes);
+    }
+    for (const activity of plan.activities) {
+      const details = omitKeys(activity.input, ["startMonth", "endMonth", "isOngoing"]);
+      const id = await add("activity", null, own(activity.input), details, activity.input.name);
+      await results(id, activity.scenes);
+    }
+    return created;
+  });
+}
+
+// 글을 경험 항목으로 가져온다. 모두 미확인으로, 주장과 함께 저장한다
 export async function importRecords(
   db: Db,
   ai: AiClient,
   userId: string,
   sourceText: string,
   now: Date = new Date(),
-): Promise<{ ok: true; created: CreatedItem[]; skipped: number; more: boolean } | { ok: false; reason: Failure }> {
+): Promise<{ ok: true; created: CreatedImportItem[]; skipped: number; more: boolean } | { ok: false; reason: Failure }> {
   const prepared = await requestRecordImport(db, ai, userId, sourceText, {}, now);
   if (!prepared.ok) return prepared;
-  const { created } = await saveImportPlan(db, userId, prepared.plan, { source: "import" });
+  const created = await saveImportPlanAsItems(db, userId, prepared.plan);
   return { ok: true, created, skipped: prepared.skipped, more: prepared.more };
 }

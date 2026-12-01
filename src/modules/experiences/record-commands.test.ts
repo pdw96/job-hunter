@@ -342,7 +342,7 @@ test("새 가져오기: 빈 글, 성공, 한도", async () => {
     jobs: [],
   };
   const ok = await importRecordsCommand(db, createFakeAi([answer]), "u1", { text: "정보처리기사" });
-  expect(ok).toMatchObject({ ok: true, skipped: 0, more: false, created: [{ kind: "credential", name: "정보처리기사" }] });
+  expect(ok).toMatchObject({ ok: true, skipped: 0, more: false, created: [{ kind: "license", name: "정보처리기사" }] });
   const limit = await importRecordsCommand(db, createFakeAi([{ fail: "over_limit" }]), "u1", { text: "정보처리기사" });
   expect(limit).toMatchObject({ ok: false, stop: true });
   const empty = await importRecordsCommand(db, createFakeAi([{ ...answer, credentials: [] }]), "u1", { text: "안녕하세요" });

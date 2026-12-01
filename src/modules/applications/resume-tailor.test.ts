@@ -5,7 +5,6 @@ import type { Db } from "@/db/types";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { aiUsage } from "@/modules/ai/schema";
 import { user } from "@/modules/auth/schema";
-import { createFact } from "@/modules/experiences/facts-repo";
 import type { ExperienceInput } from "@/modules/experiences/input";
 import { confirmExperience, createExperience, setTrackScope } from "@/modules/experiences/repo";
 import { experiences } from "@/modules/experiences/schema";
@@ -19,6 +18,7 @@ import { getCommonResume, getResume, getTailoredResume, saveResumeContent, saveT
 import { reopenPosting, submitPosting } from "./submit";
 import { startCommonResume } from "./resume-write";
 import { buildTailored, emphasisText, selectEmphasis } from "./resume-tailor";
+import { createFactItem } from "@/modules/experiences/test-items";
 import { listResumeSources } from "@/modules/experiences/writing";
 
 // 이 파일의 예시는 대부분 옛 표(createExperience)로 원천을 만든다. 스위치(newRecordsOn)는 5-4부터 늘 켜져 있으므로
@@ -539,21 +539,21 @@ test("만드는 사이 제출하면 selectEmphasis와 buildTailored는 submitted
 
 async function newCommon() {
   recordSwitch.on = true;
-  const school = await createFact(
+  const school = await createFactItem(
     db,
     "u1",
     "education",
     { schoolName: "한국대학교", location: null, degree: "bachelor", major: "산업공학과", startMonth: "2016-03", endMonth: "2020-02", status: "graduated", gpa: null, gpaScale: null },
     { confirmed: true },
   );
-  const job = await createFact(
+  const job = await createFactItem(
     db,
     "u1",
     "job",
     { company: "가나다 주식회사", department: null, title: null, employment: "regular", startMonth: "2022-03", endMonth: "2024-08", isOngoing: false, duties: [], bannedPhrases: [] },
     { confirmed: true },
   );
-  const course = await createFact(
+  const course = await createFactItem(
     db,
     "u1",
     "course",

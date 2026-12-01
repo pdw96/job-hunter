@@ -5,7 +5,6 @@ import type { Db } from "@/db/types";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { aiUsage } from "@/modules/ai/schema";
 import { user } from "@/modules/auth/schema";
-import { createFact } from "@/modules/experiences/facts-repo";
 import type { ExperienceInput } from "@/modules/experiences/input";
 import type { EducationInput, JobInput } from "@/modules/experiences/record-input";
 import { confirmExperience, createExperience, setTrackScope } from "@/modules/experiences/repo";
@@ -21,6 +20,7 @@ import { submitPosting } from "./submit";
 import { resumes } from "./schema";
 import { rewriteEntries, startCommonResume, writeResumeLines } from "./resume-write";
 import type { ResumeContent } from "./types";
+import { createFactItem } from "@/modules/experiences/test-items";
 import { listResumeSources } from "@/modules/experiences/writing";
 
 // 이 파일의 예시는 대부분 옛 표(createExperience)로 원천을 만든다. 스위치(newRecordsOn)는 5-4부터 늘 켜져 있으므로
@@ -511,7 +511,7 @@ const jobInput: JobInput = {
 };
 
 async function addFact<K extends "education" | "job">(kind: K, input: K extends "job" ? JobInput : EducationInput) {
-  const created = await createFact(db, "u1", kind, input as never, { confirmed: true });
+  const created = await createFactItem(db, "u1", kind, input as never, { confirmed: true });
   if (!created.ok) throw new Error(created.reason);
   return created.id;
 }

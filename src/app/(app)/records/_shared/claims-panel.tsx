@@ -37,7 +37,18 @@ export type ClaimsActions = {
   startInterview?: (ownerId: string) => Promise<Result>; // 없으면 "인터뷰로 고치기"를 보이지 않는다
 };
 
-export function ClaimsPanel({ experienceId, claims, actions }: { experienceId: string; claims: Claim[]; actions: ClaimsActions }) {
+// fixHint: 고쳐야 할 구절을 어디서 고치는지 알리는 글(화면마다 고치는 칸의 자리가 다르다)
+export function ClaimsPanel({
+  experienceId,
+  claims,
+  actions,
+  fixHint = "아래 입력 칸에서 이 구절을 실제에 맞게 고쳐 저장하면 닫힙니다",
+}: {
+  experienceId: string;
+  claims: Claim[];
+  actions: ClaimsActions;
+  fixHint?: string;
+}) {
   const dirty = useDirty();
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -110,7 +121,7 @@ export function ClaimsPanel({ experienceId, claims, actions }: { experienceId: s
             ))}
           </ul>
           <p className="text-xs text-foreground/60">
-            아래 입력 칸에서 이 구절을 실제에 맞게 고쳐 저장하면 닫힙니다{actions.startInterview && ". 직접 쓰기 번거로우면 인터뷰로 답해도 됩니다"}
+            {fixHint}{actions.startInterview && ". 직접 쓰기 번거로우면 인터뷰로 답해도 됩니다"}
           </p>
           {actions.startInterview && (
             <button

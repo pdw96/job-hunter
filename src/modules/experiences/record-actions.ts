@@ -13,8 +13,6 @@ import {
   answerClaimCommand,
   answerSceneInterviewCommand,
   draftSceneCommand,
-  type ImportRecordsResult,
-  importRecordsCommand,
   startSceneInterviewCommand,
   confirmSceneCommand,
   decideScenePhrase,
@@ -137,14 +135,4 @@ export async function draftSceneAction(
 ): Promise<{ ok: true; draft: SceneInput; warnings: SceneDraftWarnings; sceneId: string | null } | { ok: false; message: string }> {
   const user = await requireUser();
   return draftSceneCommand(db, ai, user.id, interviewId);
-}
-
-// ---- 새 구조로 가져오기 ----
-
-export async function importRecordsAction(formData: FormData): Promise<ImportRecordsResult> {
-  const user = await requireUser();
-  const file = formData.get("file");
-  const text = formData.get("text");
-  const upload = file instanceof File && file.size > 0 ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null;
-  return refresh(await importRecordsCommand(db, ai, user.id, { text: typeof text === "string" ? text : "", file: upload }));
 }

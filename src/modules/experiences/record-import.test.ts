@@ -4,8 +4,10 @@ import type { Db } from "@/db/types";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { user } from "@/modules/auth/schema";
 import { listFacts } from "./facts-repo";
+import { listItemClaims } from "./item-claims-repo";
+import { listItems } from "./items-repo";
 import { listRecordClaims } from "./record-claims-repo";
-import { importRecords, requestRecordImport, saveImportPlan } from "./record-import";
+import { importRecords, requestRecordImport, saveImportPlan, saveImportPlanAsItems } from "./record-import";
 import { getScene, listScenes } from "./scenes-repo";
 
 let db: Db;
@@ -242,13 +244,20 @@ test("carry를 주면 모든 장면에 금지 표현을 합치고, 비어 있는
 
 test("importRecords: AI가 실패하면 그 사유를 돌려주고 아무것도 저장하지 않는다", async () => {
   expect(await importRecords(db, createFakeAi([{ fail: "unavailable" }]), "u1", SOURCE, now)).toEqual({ ok: false, reason: "unavailable" });
-  const facts = await listFacts(db, "u1");
-  expect(Object.values(facts).flat()).toEqual([]);
-  expect(await listScenes(db, "u1")).toEqual([]);
+  expect(await listItems(db, "u1")).toEqual([]);
+});
 
+test("importRecords: 항목으로 저장하고 옛 메뉴 표에는 쓰지 않는다", async () => {
   const ok = await importRecords(db, createFakeAi([answer()]), "u1", SOURCE, now);
   expect(ok).toMatchObject({ ok: true, skipped: 0, more: false });
-  if (ok.ok) expect(ok.created).toHaveLength(6);
+  if (!ok.ok) throw new Error(ok.reason);
+  // 학력·자격·경력·담당 업무 1·성과 2·프로젝트
+  expect(ok.created.map((item) => item.kind)).toEqual(["education", "license", "job", "duty", "result", "result", "project"]);
+  const all = await listItems(db, "u1");
+  expect(all.map((item) => item.id).sort()).toEqual(ok.created.map((item) => item.id).sort());
+  expect(all.every((item) => !item.isConfirmed && item.source === "import")).toBe(true);
+  expect(Object.values(await listFacts(db, "u1")).flat()).toEqual([]);
+  expect(await listScenes(db, "u1")).toEqual([]);
 });
 
 // ---- 검토에서 더한 것: 짧은 칸의 지어낸 숫자 ----
@@ -326,4 +335,68 @@ test("주장이 많아 30개로 자를 때도 고쳐야 할 주장(지어낸 숫
   const claims = result.plan.jobs[0].scenes[0].claims;
   expect(claims).toHaveLength(30);
   expect(claims.find((claim) => claim.quote.includes("77%"))?.status).toBe("needs_fix");
+});
+
+// ---- 항목으로 저장 ----
+const planOf = async (over: Record<string, unknown> = {}) => {
+  const result = await requestRecordImport(db, createFakeAi([answer(over)]), "u1", SOURCE, {}, now);
+  if (!result.ok) throw new Error(result.reason);
+  return result.plan;
+};
+
+test("가져온 경력은 업무 항목과 경력 아래 성과로 저장된다", async () => {
+  const jobs = [jobAnswer({ duties: ["SNS 채널 운영을 총괄", "  ", " 고객 설문을 설계하고 결과를 정리했다 "], scenes: [scene({ title: "신규 고객 캠페인", actions: "신규 고객 유입 캠페인을 주도하여 매출 30% 향상에 기여" })] })];
+  const plan = await planOf({ jobs });
+  const created = await saveImportPlanAsItems(db, "u1", plan);
+  const all = await listItems(db, "u1");
+  const job = all.find((item) => item.kind === "job")!;
+  expect(job.details).not.toHaveProperty("duties");
+  expect(job.period).toEqual({ startMonth: "2022-03", endMonth: "2024-02", isOngoing: false });
+  const duties = all.filter((item) => item.kind === "duty").sort((a, b) => a.position - b.position);
+  expect(duties.map((d) => d.details)).toEqual([{ name: "SNS 채널 운영을 총괄" }, { name: "고객 설문을 설계하고 결과를 정리했다" }]);
+  expect(duties.every((d) => d.parentId === job.id)).toBe(true);
+  const results = all.filter((item) => item.kind === "result");
+  expect(results).toHaveLength(1);
+  expect(results[0].parentId).toBe(job.id);
+  expect(results[0].details).toMatchObject({ title: "신규 고객 캠페인" });
+  expect(results[0].details).not.toHaveProperty("head");
+  expect(all.every((item) => !item.isConfirmed && item.source === "import")).toBe(true);
+  expect((await listItemClaims(db, "u1", job.id)).some((claim) => claim.quote === "SNS 채널 운영을 총괄")).toBe(true);
+  // 담당 업무를 만들 때 맞춰진 주장이 계획의 주장과 겹쳐 두 번 들어가지 않는다
+  const stored = (await listItemClaims(db, "u1", job.id)).map((claim) => `${claim.kind}:${claim.quote}`).sort();
+  expect(stored).toEqual(plan.jobs[0].claims.map((claim) => `${claim.kind}:${claim.quote}`).sort());
+  expect((await listItemClaims(db, "u1", results[0].id)).some((claim) => claim.quote.includes("30%"))).toBe(true);
+  expect(created.find((item) => item.kind === "job")).toEqual({ kind: "job", id: job.id, name: "가나다커머스" });
+  expect(created.filter((item) => item.kind === "duty").map((item) => item.name)).toEqual(["SNS 채널 운영을 총괄", "고객 설문을 설계하고 결과를 정리했다"]);
+  expect((await listItems(db, "u2"))).toEqual([]);
+});
+
+test("교육 과정 소속 프로젝트는 그 과정 아래", async () => {
+  const course = { name: "데이터 분석 과정", institution: "", startMonth: "", endMonth: "", hours: "", learned: "" };
+  const project = { ...answer().projects[0], parentIndex: { kind: "course", index: 0 }, scenes: [scene({ title: "회의 자료" })] };
+  const plan = await planOf({ courses: [course], projects: [project], jobs: [] });
+  await saveImportPlanAsItems(db, "u1", plan);
+  const all = await listItems(db, "u1");
+  const courseItem = all.find((item) => item.kind === "course")!;
+  const projectItem = all.find((item) => item.kind === "project")!;
+  expect(projectItem.parentId).toBe(courseItem.id);
+  expect(projectItem.details).not.toHaveProperty("parent");
+  expect(all.find((item) => item.kind === "result")!.parentId).toBe(projectItem.id);
+});
+
+test("어학은 language 항목", async () => {
+  const credentials = [
+    { type: "language", name: "정보처리기사", issuer: "", month: "2021-11", score: "" },
+    { type: "award", name: "우수상", issuer: "", month: "", score: "" },
+  ];
+  const plan = await planOf({ credentials, education: [education({ status: "enrolled", endMonth: "" })] });
+  const created = await saveImportPlanAsItems(db, "u1", plan);
+  const all = await listItems(db, "u1");
+  const language = all.find((item) => item.kind === "language")!;
+  expect(language.period).toEqual({ startMonth: "2021-11", endMonth: null, isOngoing: false });
+  expect(language.details).not.toHaveProperty("type");
+  expect(language.parentId).toBeNull();
+  expect(all.find((item) => item.kind === "award")!.details).toMatchObject({ relatedItemId: null });
+  expect(all.find((item) => item.kind === "education")!.period.isOngoing).toBe(true);
+  expect(created.map((item) => item.kind)).toContain("language");
 });

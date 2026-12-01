@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { user } from "../auth/schema";
 import { tracks } from "../tracks/schema";
 import type { ClaimKind, ClaimOrigin, ClaimStatus } from "./claims";
 import type { Metric } from "./input";
 import type { Kind, RubricItem, Scope } from "./options";
 import type { CredentialType, Degree, Employment, GpaScale, RecordSource, SchoolStatus } from "./record-options";
+import type { ItemKind } from "./item-kinds";
 import type { ItemStatus } from "./verification";
 
 // experiences 모듈: 경험 기록과 그 검증 상태, 트랙별 사용 범위
@@ -80,6 +81,8 @@ export const interviews = pgTable(
     sceneId: text("scene_id").references(() => scenes.id, { onDelete: "cascade" }),
     headKind: text("head_kind"),
     headId: text("head_id"),
+    // 항목 표로 옮긴 뒤의 대상. 성과·머리 항목 어느 쪽이든 항목 하나를 가리킨다
+    itemId: text("item_id").references((): AnyPgColumn => items.id, { onDelete: "cascade" }),
     trackId: text("track_id").references(() => tracks.id, { onDelete: "set null" }), // 직무에 맞는 질문용
     messages: jsonb("messages").$type<InterviewMessage[]>().notNull(),
     status: text("status").$type<"active" | "done">().notNull().default("active"),
@@ -327,4 +330,54 @@ export const moves = pgTable(
     // classify 행도 사용자마다 하나
     uniqueIndex("experiences_moves_user_classify_idx").on(t.userId).where(sql`${t.step} = 'classify'`),
   ],
+);
+
+// ---- 항목 표: 모든 경험 기록이 한 표의 행이다. 놓이는 곳 규칙은 item-kinds.ts의 PLACEMENT ----
+
+export const items = pgTable(
+  "experiences_items",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ItemKind>().notNull(),
+    parentId: text("parent_id").references((): AnyPgColumn => items.id, { onDelete: "cascade" }), // 비면 맨 위
+    position: integer("position").notNull().default(0), // 같은 부모 아래 순서
+    startMonth: text("start_month"), // YYYY-MM. 자격·수상은 취득 월
+    endMonth: text("end_month"),
+    isOngoing: boolean("is_ongoing").notNull().default(false),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull(), // 종류별 칸. item-input.ts가 검사한다
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    source: text("source").$type<RecordSource>().notNull().default("manual"),
+    contentVersion: integer("content_version").notNull().default(0),
+    trackScopes: jsonb("track_scopes").$type<Record<string, Scope>>().notNull().default({}),
+    movedFrom: text("moved_from"), // 옮겨 온 옛 행 id. 외래 키는 두지 않는다
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("experiences_items_user_idx").on(t.userId), index("experiences_items_parent_idx").on(t.parentId)],
+);
+
+// 항목의 주장(experiences_record_claims와 같은 칸, 주인은 항목 하나)
+export const itemClaims = pgTable(
+  "experiences_item_claims",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ClaimKind>().notNull(),
+    quote: text("quote").notNull(),
+    phrase: text("phrase"),
+    status: text("status").$type<ClaimStatus>().notNull().default("pending"),
+    origin: text("origin").$type<ClaimOrigin>().notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("experiences_item_claims_user_idx").on(t.userId), index("experiences_item_claims_item_idx").on(t.itemId)],
 );

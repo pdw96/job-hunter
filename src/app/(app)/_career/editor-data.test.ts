@@ -74,7 +74,7 @@ describe("careerEditorData", () => {
       companies: [company("j1", [item("p2", { contentVersion: 0 }), item("p1")]), company("gone", [item("p9")])],
       commonVersion: null,
     };
-    const data = careerEditorData(career(content), sources, null, new Map([["p1", "/records/facts/project/p1"]]))!;
+    const data = careerEditorData(career(content), sources, null, new Map([["p1", "/records#item-p1"]]))!;
     expect(data.careerId).toBe("c1");
     expect(data.version).toBe(3);
     expect(data.companies.map((view) => view.company.experienceId)).toEqual(["j1", "gone"]);
@@ -86,7 +86,7 @@ describe("careerEditorData", () => {
     expect(p2.href).toBeNull();
     expect(p1.item.experienceId).toBe("p1");
     expect(p1.check.stale).toBe(false);
-    expect(p1.href).toBe("/records/facts/project/p1");
+    expect(p1.href).toBe("/records#item-p1");
     expect(data.companies[1].items[0].check.unavailable).toBe(true);
   });
 

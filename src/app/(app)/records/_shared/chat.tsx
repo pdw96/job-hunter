@@ -7,7 +7,7 @@ import type { InterviewMessage } from "@/modules/experiences/schema";
 type Failure = { ok: false; message: string };
 export type ChatDraft<D> = { draft: D; warnings: Record<string, string | undefined> };
 
-// 대화 화면. 답 보내기·정리하기 액션과 정리한 초안을 보여 줄 화면을 받는다(사례 인터뷰가 쓴다)
+// 대화 화면. 답 보내기·정리하기 액션과 정리한 초안을 보여 줄 화면을 받는다(성과 인터뷰가 쓴다)
 export type ChatProps<D> = {
   interviewId: string;
   initialMessages: InterviewMessage[];
@@ -23,13 +23,12 @@ export type ChatProps<D> = {
 };
 
 // 초안 화면 머리의 안내
-export function DraftNotice({ warned, where, onBack }: { warned: boolean; where: string; onBack: () => void }) {
+export function DraftNotice({ warned, onBack }: { warned: boolean; onBack: () => void }) {
   return (
     <div className="space-y-2">
       <h1 className="text-2xl font-bold">초안 확인</h1>
       <p className="rounded-lg bg-foreground/5 px-3 py-2 text-sm">
-        AI가 대화를 정리한 초안입니다. 말한 것과 다른 곳이 없는지 확인하고, 고친 뒤 저장해 주세요. 저장해도
-        “미확인” 상태이며, {where}에서 “내용이 맞습니다”를 눌러야 확인됩니다
+        AI가 대화를 정리한 초안입니다. 말한 것과 다른 곳이 없는지 확인하고, 고친 뒤 저장해 주세요
       </p>
       {warned && (
         <p className="rounded-lg border border-amber-600/50 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">

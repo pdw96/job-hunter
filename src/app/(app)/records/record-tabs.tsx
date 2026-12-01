@@ -3,10 +3,9 @@ import Link from "next/link";
 const TABS = [
   { id: "basic", label: "기본정보", href: "/records?tab=basic" },
   { id: "history", label: "이력", href: "/records" },
-  { id: "scenes", label: "경험 사례", href: "/records/scenes" },
 ] as const;
 
-// 경험 기록의 세 탭 줄. 이력 탭과 경험 사례 탭이 함께 쓴다
+// 경험 기록의 탭 줄(기본정보·이력). 성과와 이야기는 이력 탭의 항목 아래에 있다
 export function RecordTabs({ current }: { current: (typeof TABS)[number]["id"] }) {
   return (
     <nav aria-label="기록 메뉴" className="-mx-4 flex gap-1 overflow-x-auto border-b border-foreground/10 px-4 text-sm">

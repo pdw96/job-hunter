@@ -43,6 +43,7 @@ export type Interview = {
   experienceId: string | null;
   sceneId: string | null; // 새 기록: 이미 있는 장면을 보완하는 인터뷰
   head: HeadRef | null; // 새 기록: 이 머리 아래 새 장면을 묻는 인터뷰
+  itemId: string | null; // 항목 표: 부모 항목 아래 새 성과를 묻거나(부모 id), 성과를 보완하는(성과 id) 인터뷰
   trackId: string | null;
   messages: InterviewMessage[];
   status: "active" | "done";
@@ -53,8 +54,8 @@ export type AnswerResult =
   | { ok: true; message: string; suggestFinish: boolean }
   | { ok: false; reason: Common | "finished" | "too_long" | "invalid_text" | "busy" };
 
-// 장면(새 기록) 인터뷰인가. 옛 경험 인터뷰 함수는 이것을 다루지 않는다
-export const isSceneInterview = (interview: Interview) => interview.sceneId !== null || interview.head !== null;
+// 장면·항목(새 기록) 인터뷰인가. 옛 경험 인터뷰 함수는 이것을 다루지 않는다
+export const isSceneInterview = (interview: Interview) => interview.sceneId !== null || interview.head !== null || interview.itemId !== null;
 
 const mine = (userId: string, id: string) => and(eq(interviews.id, id), eq(interviews.userId, userId));
 
@@ -67,6 +68,7 @@ export async function getInterview(db: Db, userId: string, id: string): Promise<
     experienceId: row.experienceId,
     sceneId: row.sceneId,
     head: headKind && row.headId ? { kind: headKind, id: row.headId } : null,
+    itemId: row.itemId,
     trackId: row.trackId,
     messages: row.messages,
     status: row.status,
