@@ -545,16 +545,16 @@ export async function saveImportPlanAsItems(db: Db, userId: string, plan: Import
   });
 }
 
-// 글을 새 구조로 가져온다. 모두 미확인으로, 주장과 함께 저장한다
+// 글을 경험 항목으로 가져온다. 모두 미확인으로, 주장과 함께 저장한다
 export async function importRecords(
   db: Db,
   ai: AiClient,
   userId: string,
   sourceText: string,
   now: Date = new Date(),
-): Promise<{ ok: true; created: CreatedItem[]; skipped: number; more: boolean } | { ok: false; reason: Failure }> {
+): Promise<{ ok: true; created: CreatedImportItem[]; skipped: number; more: boolean } | { ok: false; reason: Failure }> {
   const prepared = await requestRecordImport(db, ai, userId, sourceText, {}, now);
   if (!prepared.ok) return prepared;
-  const { created } = await saveImportPlan(db, userId, prepared.plan, { source: "import" });
+  const created = await saveImportPlanAsItems(db, userId, prepared.plan);
   return { ok: true, created, skipped: prepared.skipped, more: prepared.more };
 }

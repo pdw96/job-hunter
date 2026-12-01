@@ -6,7 +6,7 @@ import { extractText, IMPORT_TEXT_MESSAGES, prepareSource } from "./import-text"
 import { finishInterview, getInterview, isSceneInterview } from "./interview";
 import { RUBRIC_ITEMS, type RubricItem, SCOPES, type Scope } from "./options";
 import { answerRecordClaim } from "./record-claims-repo";
-import { type CreatedItem, importRecords } from "./record-import";
+import { type CreatedImportItem, importRecords } from "./record-import";
 import { type SceneInput, validateFact, validateScene } from "./record-input";
 import { FACT_KINDS, type FactKind, HEAD_KINDS, HEAD_NOUNS, type HeadRef } from "./record-options";
 import { answerSceneInterview, draftSceneFromInterview, type SceneDraftWarnings, startSceneInterview } from "./scene-interview";
@@ -281,7 +281,7 @@ export async function draftSceneCommand(
 // ---- 새 구조로 가져오기 ----
 
 export type ImportRecordsResult =
-  | { ok: true; created: CreatedItem[]; skipped: number; more: boolean }
+  | { ok: true; created: CreatedImportItem[]; skipped: number; more: boolean }
   // stop: 한도에 닿아 더 보내도 소용없다 / empty: 실패가 아니라 기록으로 볼 내용이 없었다
   | { ok: false; message: string; stop?: boolean; empty?: boolean };
 

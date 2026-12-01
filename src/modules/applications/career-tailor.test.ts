@@ -1,15 +1,13 @@
-import { eq } from "drizzle-orm";
 import { beforeEach, expect, test } from "vitest";
 import { createTestDb } from "@/db/test-db";
 import type { Db } from "@/db/types";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { aiUsage } from "@/modules/ai/schema";
 import { user } from "@/modules/auth/schema";
-import { createFact } from "@/modules/experiences/facts-repo";
+import { setItemTrackScope } from "@/modules/experiences/items-repo";
 import type { FactInputs, JobInput, SceneInput } from "@/modules/experiences/record-input";
 import type { FactKind } from "@/modules/experiences/record-options";
-import { confirmScene, createScene, setSceneTrackScope } from "@/modules/experiences/scenes-repo";
-import { scenes } from "@/modules/experiences/schema";
+import { createFactItem, createSceneItem } from "@/modules/experiences/test-items";
 import type { AppliedScore, PostingAnalysis } from "@/modules/postings/analysis";
 import { validatePosting } from "@/modules/postings/input";
 import { applyToPosting, createPosting, getPosting, saveAnalysis, setStatus } from "@/modules/postings/repo";
@@ -94,27 +92,14 @@ const scene = (head: SceneInput["head"], over: Partial<SceneInput> = {}): SceneI
 });
 
 async function fact<K extends FactKind>(kind: K, input: FactInputs[K], confirmed = true) {
-  const r = await createFact(db, "u1", kind, input, { confirmed });
+  const r = await createFactItem(db, "u1", kind, input, { confirmed });
   if (!r.ok) throw new Error(r.reason);
   return r.id;
 }
-// 사례를 만들고 AI 판정(모두 충족)을 흉내 낸 뒤 확인한다
+// 사례를 경력 등 머리 아래 성과 한 줄(항목)로 만든다. 직접 쓴 것이라 확인됨이고, 미확인은 가져온 것으로 만든다
 async function addScene(input: SceneInput) {
-  const r = await createScene(db, "u1", input);
+  const r = await createSceneItem(db, "u1", input, { confirmed: true });
   if (!r.ok) throw new Error(r.reason);
-  await db
-    .update(scenes)
-    .set({
-      rubric: {
-        period: { status: "met", note: null },
-        role: { status: "met", note: null },
-        level: { status: "met", note: null },
-        metrics: { status: "met", note: null },
-        evidence: { status: "unjudged", note: null },
-      },
-    })
-    .where(eq(scenes.id, r.id));
-  await confirmScene(db, "u1", r.id);
   return r.id;
 }
 
@@ -161,7 +146,7 @@ async function commonWithTwo(scopes: { b?: "summary" } = {}) {
   const jobId = await fact("job", job);
   const a = await addScene(scene({ kind: "job", id: jobId }, { title: "사례A" }));
   const b = await addScene(scene({ kind: "job", id: jobId }, { title: "사례B", startMonth: "2022-05", endMonth: "2022-09" }));
-  if (scopes.b) await setSceneTrackScope(db, "u1", b, trackId, scopes.b);
+  if (scopes.b) await setItemTrackScope(db, "u1", b, trackId, scopes.b);
   const made = await startCommonCareer(db, createFakeAi([reply(["E1", ["A 공통 한 일"], ["A 공통 성과"]], ["E2", ["B 공통 한 일"]])]), "u1", trackId, now);
   if (!made.ok) throw new Error(made.reason);
   const common = await getCareer(db, "u1", made.id);
@@ -359,7 +344,7 @@ test("6개면 too_many_selected이고 AI를 부르지 않는다", async () => {
 test("쓸 수 없는 id는 버리고, 요약만 항목도 받는다", async () => {
   const { jobId, b } = await commonWithTwo({ b: "summary" });
   const excluded = await addScene(scene({ kind: "job", id: jobId }, { title: "제외 사례", startMonth: "2020-01", endMonth: "2020-02" }));
-  await setSceneTrackScope(db, "u1", excluded, trackId, "exclude");
+  await setItemTrackScope(db, "u1", excluded, trackId, "exclude");
   const postingId = await addPosting();
   const ai = createFakeAi([reply(["E1", ["B 자세히 1", "B 자세히 2", "B 자세히 3"]])]);
 

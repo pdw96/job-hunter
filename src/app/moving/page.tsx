@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { requireUser } from "@/lib/session";
 import { moveProgress, moveSummary, planMoves } from "@/modules/experiences/move-repo";
@@ -10,7 +10,8 @@ import { Mover } from "./mover";
 export const instant = false;
 
 export default async function MovingPage() {
-  if (!newRecordsOn()) notFound();
+  // 기록은 마이그레이션(0027)이 경험 항목으로 옮겼다. 이 화면은 옛 표에 쓰므로 열지 않고 경험 기록으로 보낸다(파일은 Task 13에서 지운다)
+  if (newRecordsOn()) redirect("/records");
   const user = await requireUser();
   await planMoves(db, user.id);
   const [progress, summary] = await Promise.all([moveProgress(db, user.id), moveSummary(db, user.id)]);

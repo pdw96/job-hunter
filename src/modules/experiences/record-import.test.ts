@@ -244,13 +244,20 @@ test("carry를 주면 모든 장면에 금지 표현을 합치고, 비어 있는
 
 test("importRecords: AI가 실패하면 그 사유를 돌려주고 아무것도 저장하지 않는다", async () => {
   expect(await importRecords(db, createFakeAi([{ fail: "unavailable" }]), "u1", SOURCE, now)).toEqual({ ok: false, reason: "unavailable" });
-  const facts = await listFacts(db, "u1");
-  expect(Object.values(facts).flat()).toEqual([]);
-  expect(await listScenes(db, "u1")).toEqual([]);
+  expect(await listItems(db, "u1")).toEqual([]);
+});
 
+test("importRecords: 항목으로 저장하고 옛 메뉴 표에는 쓰지 않는다", async () => {
   const ok = await importRecords(db, createFakeAi([answer()]), "u1", SOURCE, now);
   expect(ok).toMatchObject({ ok: true, skipped: 0, more: false });
-  if (ok.ok) expect(ok.created).toHaveLength(6);
+  if (!ok.ok) throw new Error(ok.reason);
+  // 학력·자격·경력·담당 업무 1·성과 2·프로젝트
+  expect(ok.created.map((item) => item.kind)).toEqual(["education", "license", "job", "duty", "result", "result", "project"]);
+  const all = await listItems(db, "u1");
+  expect(all.map((item) => item.id).sort()).toEqual(ok.created.map((item) => item.id).sort());
+  expect(all.every((item) => !item.isConfirmed && item.source === "import")).toBe(true);
+  expect(Object.values(await listFacts(db, "u1")).flat()).toEqual([]);
+  expect(await listScenes(db, "u1")).toEqual([]);
 });
 
 // ---- 검토에서 더한 것: 짧은 칸의 지어낸 숫자 ----

@@ -188,7 +188,7 @@ function Picker({
         {wants && (
           <div className="space-y-2 rounded-lg bg-foreground/5 p-3">
             <p className="text-sm">이 문항에 맞는 확인된 기록이 없습니다</p>
-            <AddRecordLink href="/records/scenes/new" label="경험 사례 추가" />
+            <AddRecordLink href="/records" label="경험 기록에 성과 추가" />
           </div>
         )}
         {!wants && selection.passed.length === 0 && <p className="text-sm text-foreground/70">이어지는 경험이 없습니다</p>}

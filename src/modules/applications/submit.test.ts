@@ -12,11 +12,9 @@ import { applyToPosting, createPosting, getPosting, saveAnalysis, setChosenDocum
 import { saveContact } from "@/modules/profile/repo";
 import { createTrack } from "@/modules/tracks/repo";
 import type { SurveyInput } from "@/modules/tracks/survey";
-import { createFact } from "@/modules/experiences/facts-repo";
 import type { JobInput, SceneInput } from "@/modules/experiences/record-input";
-import { confirmScene, createScene } from "@/modules/experiences/scenes-repo";
-import { scenes } from "@/modules/experiences/schema";
 import { listCareerSources } from "@/modules/experiences/sources";
+import { createFactItem, createSceneItem } from "@/modules/experiences/test-items";
 import { createAnswer } from "./answers-repo";
 import { buildCompany, buildItem } from "./career-entries";
 import { insertCommonCareer, saveTailoredCareerContent } from "./career-repo";
@@ -583,23 +581,10 @@ const sceneInput = (jobId: string, over: Partial<SceneInput> = {}): SceneInput =
 
 // 확인된 경력 하나와 그 아래 확인된 사례 하나
 async function addCareerRecords() {
-  const job = await createFact(db, "u1", "job", jobInput, { confirmed: true });
+  const job = await createFactItem(db, "u1", "job", jobInput, { confirmed: true });
   if (!job.ok) throw new Error(job.reason);
-  const created = await createScene(db, "u1", sceneInput(job.id));
+  const created = await createSceneItem(db, "u1", sceneInput(job.id), { confirmed: true });
   if (!created.ok) throw new Error(created.reason);
-  await db
-    .update(scenes)
-    .set({
-      rubric: {
-        period: { status: "met", note: null },
-        role: { status: "met", note: null },
-        level: { status: "met", note: null },
-        metrics: { status: "met", note: null },
-        evidence: { status: "unjudged", note: null },
-      },
-    })
-    .where(eq(scenes.id, created.id));
-  await confirmScene(db, "u1", created.id);
   return { jobId: job.id, sceneId: created.id };
 }
 

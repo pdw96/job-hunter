@@ -5,12 +5,12 @@ import type { Db } from "@/db/types";
 import { createFakeAi } from "@/modules/ai/fake-client";
 import { aiUsage } from "@/modules/ai/schema";
 import { user } from "@/modules/auth/schema";
-import { confirmFact, createFact, setFactTrackScope, updateFact } from "@/modules/experiences/facts-repo";
+import { moveItem, setItemTrackScope } from "@/modules/experiences/items-repo";
 import type { FactInputs, JobInput, ProjectInput, SceneInput } from "@/modules/experiences/record-input";
 import type { FactKind } from "@/modules/experiences/record-options";
-import { confirmScene, createScene, setSceneTrackScope } from "@/modules/experiences/scenes-repo";
-import { scenes } from "@/modules/experiences/schema";
+import { items } from "@/modules/experiences/schema";
 import { listCareerSources } from "@/modules/experiences/sources";
+import { createFactItem, createSceneItem, replaceDuties } from "@/modules/experiences/test-items";
 import type { AppliedScore, PostingAnalysis } from "@/modules/postings/analysis";
 import { validatePosting } from "@/modules/postings/input";
 import { applyToPosting, createPosting, getPosting, saveAnalysis } from "@/modules/postings/repo";
@@ -106,27 +106,14 @@ const scene = (head: SceneInput["head"], over: Partial<SceneInput> = {}): SceneI
 });
 
 async function fact<K extends FactKind>(kind: K, input: FactInputs[K], confirmed = true) {
-  const r = await createFact(db, "u1", kind, input, { confirmed });
+  const r = await createFactItem(db, "u1", kind, input, { confirmed });
   if (!r.ok) throw new Error(r.reason);
   return r.id;
 }
-// 사례를 만들고 AI 판정(모두 충족)을 흉내 낸 뒤 확인한다
+// 사례를 경력 등 머리 아래 성과 한 줄(항목)로 만든다. 직접 쓴 것이라 확인됨이고, 미확인은 가져온 것으로 만든다
 async function addScene(input: SceneInput, confirmed = true) {
-  const r = await createScene(db, "u1", input);
+  const r = await createSceneItem(db, "u1", input, { confirmed: confirmed });
   if (!r.ok) throw new Error(r.reason);
-  await db
-    .update(scenes)
-    .set({
-      rubric: {
-        period: { status: "met", note: null },
-        role: { status: "met", note: null },
-        level: { status: "met", note: null },
-        metrics: { status: "met", note: null },
-        evidence: { status: "unjudged", note: null },
-      },
-    })
-    .where(eq(scenes.id, r.id));
-  if (confirmed) await confirmScene(db, "u1", r.id);
   return r.id;
 }
 
@@ -218,7 +205,7 @@ test("항목마다 done·results를 저장하고 분량 한도로 자른다", as
   const jobId = await fact("job", job);
   const full = await addScene(scene({ kind: "job", id: jobId }, { title: "자세히 사례", startMonth: "2024-01", endMonth: "2024-03" }));
   const projectId = await fact("project", { ...project, parent: { kind: "job", id: jobId } });
-  await setFactTrackScope(db, "u1", "project", projectId, trackId, "summary");
+  await setItemTrackScope(db, "u1", projectId, trackId, "summary");
   const ai = createFakeAi([
     reply(
       ["E1", ["- 1", "2", "3", "4", "5"], ["r1", "r2", "r3", "r4"]],
@@ -261,7 +248,7 @@ test("AI에 보내는 글에 실제 id·증빙 메모·이메일·이름·제외
   const jobId = await fact("job", job);
   const sceneId = await addScene(scene({ kind: "job", id: jobId }));
   const excluded = await addScene(scene({ kind: "job", id: jobId }, { title: "뺀 사례", startMonth: "2022-04" }));
-  await setSceneTrackScope(db, "u1", excluded, trackId, "exclude");
+  await setItemTrackScope(db, "u1", excluded, trackId, "exclude");
   const projectId = await fact("project", { ...project, parent: { kind: "job", id: jobId } });
   const ai = createFakeAi([reply(["E1", ["줄"]])]);
 
@@ -451,8 +438,7 @@ test("다시 쓰기: 빠진 항목을 그 회사 끝에 넣는다", async () => 
 
 test("다시 쓰기: 경력 id만 주면 AI 없이 머리를 새로 고치고, 없는 회사는 항목 없이 넣는다", async () => {
   const { jobId, id, career } = await commonWithTwo();
-  await updateFact(db, "u1", "job", jobId, { ...job, duties: ["새 담당 업무"] });
-  await confirmFact(db, "u1", "job", jobId);
+  await replaceDuties(db, "u1", jobId, ["새 담당 업무"]);
   const newer = await fact("job", { ...job, company: "새 회사", startMonth: "2024-09", endMonth: null, isOngoing: true });
   await addScene(scene({ kind: "job", id: newer }, { title: "새 회사 사례", startMonth: "2024-10" }));
   const ai = createFakeAi([]);
@@ -489,8 +475,7 @@ test("다시 쓰기: 다른 회사로 옮긴 프로젝트는 옛 회사에서 �
   const projectId = await fact("project", { ...project, parent: { kind: "job", id: first } });
   const made = await startCommonCareer(db, createFakeAi([reply(["E1", ["정산 줄"]])]), "u1", trackId, now);
   if (!made.ok) throw new Error(made.reason);
-  await updateFact(db, "u1", "project", projectId, { ...project, parent: { kind: "job", id: second } });
-  await confirmFact(db, "u1", "project", projectId);
+  await moveItem(db, "u1", projectId, { parentId: second, index: Number.MAX_SAFE_INTEGER });
   const career = await getCareer(db, "u1", made.id);
   const ai = createFakeAi([reply(["E1", ["옮긴 줄"]])]);
 
@@ -518,8 +503,7 @@ test("다시 쓰기: 30개가 차도 옮긴 항목은 제 자리를 지켜 새 �
   };
   const saved = await saveCareerContent(db, "u1", made.id, padded, career!.version);
   if (!saved.ok) throw new Error(saved.reason);
-  await updateFact(db, "u1", "project", projectId, { ...project, parent: { kind: "job", id: second } });
-  await confirmFact(db, "u1", "project", projectId);
+  await moveItem(db, "u1", projectId, { parentId: second, index: Number.MAX_SAFE_INTEGER });
   // 새 사례는 목록에서 옮긴 프로젝트보다 앞이다
   const fresh = await addScene(scene({ kind: "job", id: second }, { title: "새 사례", startMonth: "2024-10" }));
   const ai = createFakeAi([reply(["E1", ["옮긴 줄"]])]);
@@ -550,7 +534,7 @@ test("다시 쓰기: AI가 뺀 기존 항목은 그대로 둔다", async () => {
 
 test("다시 쓰기: 확인이 풀린 항목·남의 항목·없는 id만 보내면 none_selected이고 AI를 부르지 않는다", async () => {
   const { a, id, career } = await commonWithTwo();
-  await db.update(scenes).set({ confirmedAt: null }).where(eq(scenes.id, a));
+  await db.update(items).set({ confirmedAt: null }).where(eq(items.id, a));
   const ai = createFakeAi([]);
   expect(await rewriteCareerItems(db, ai, "u1", id, [a, "없는-id"], career.version, now)).toEqual({ ok: false, reason: "none_selected" });
   expect(await rewriteCareerItems(db, ai, "u1", id, [], career.version, now)).toEqual({ ok: false, reason: "none_selected" });
@@ -582,7 +566,7 @@ test("다시 쓰기: 30개가 차면 새 항목은 full이고 있는 항목은 �
 
 test("다시 쓰기: 공통본에서 요약만으로 바뀐 항목은 요약 분량으로 보낸다", async () => {
   const { a, id, career } = await commonWithTwo();
-  await setSceneTrackScope(db, "u1", a, trackId, "summary");
+  await setItemTrackScope(db, "u1", a, trackId, "summary");
   const ai = createFakeAi([reply(["E1", ["1", "2", "3"], ["r1", "r2"]])]);
 
   const result = await rewriteCareerItems(db, ai, "u1", id, [a], career.version, now);
