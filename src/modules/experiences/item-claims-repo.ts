@@ -41,7 +41,7 @@ const toClaim = (row: typeof itemClaims.$inferSelect): Claim => ({
 const periodOf = (row: Row) => ({ startMonth: row.startMonth, endMonth: row.endMonth, isOngoing: row.isOngoing });
 
 // 항목과 그 자식들로 대상 글을 만든다. 자식은 경력(담당 업무)만 쓴다
-async function subjectOfRow(tx: Tx, row: Row, override?: Record<string, unknown>): Promise<ClaimSubject> {
+export async function subjectOfRow(tx: Tx, row: Row, override?: Record<string, unknown>): Promise<ClaimSubject> {
   const children =
     row.kind === "job"
       ? await tx.select().from(items).where(and(eq(items.parentId, row.id), eq(items.kind, "duty"))).orderBy(asc(items.position), asc(items.createdAt))
@@ -54,9 +54,8 @@ async function subjectOfRow(tx: Tx, row: Row, override?: Record<string, unknown>
 }
 
 // 성과의 기간이 비면 가장 가까운 조상 중 시작 월이 있는 기간을 빌린다
-async function rangeOf(tx: Tx, userId: string, row: Row) {
-  if (row.startMonth !== null) return periodOf(row);
-  let cursor = row.parentId;
+export async function borrowedPeriod(tx: Tx, userId: string, parentId: string | null) {
+  let cursor = parentId;
   for (let depth = 0; cursor && depth < 10; depth++) {
     const [parent] = await tx.select().from(items).where(and(eq(items.id, cursor), eq(items.userId, userId))).limit(1);
     if (!parent) break;
@@ -97,15 +96,17 @@ export async function insertItemClaims(tx: Tx, userId: string, itemId: string, c
 
 // 항목의 내용을 고친 뒤 주장을 맞춘다. 소유자는 부르는 쪽이 확인했다
 export async function syncItemClaimsAfterEdit(tx: Tx, itemId: string, subject: ClaimSubject): Promise<void> {
+  // 가져온(import·migrate) 항목만 주장을 맞춘다. 직접 쓴 것과 인터뷰로 만든 것에는 주장이 없다
+  const [owner] = await tx.select({ userId: items.userId, source: items.source }).from(items).where(eq(items.id, itemId)).limit(1);
+  if (!owner || (owner.source !== "import" && owner.source !== "migrate")) return;
   const rows = await tx.select().from(itemClaims).where(eq(itemClaims.itemId, itemId));
-  if (rows.length === 0) return; // 주장이 없는 항목(직접 만든 것)은 새로 만들지 않는다
   const { updates, deletes, adds } = claimsAfterEdit(rows.map(toClaim), subject);
   for (const { id, status } of updates) {
     await tx.update(itemClaims).set({ status, updatedAt: new Date() }).where(eq(itemClaims.id, id));
   }
   if (deletes.length > 0) await tx.delete(itemClaims).where(inArray(itemClaims.id, deletes));
   if (adds.length === 0) return;
-  await insertItemClaims(tx, rows[0].userId, itemId, adds, rows.length);
+  await insertItemClaims(tx, owner.userId, itemId, adds, rows.length);
 }
 
 // 열린 주장(대기, 고쳐야 함)이 있는가
@@ -165,7 +166,7 @@ export async function answerItemClaim(db: Db, userId: string, claimId: string, a
               phraseCandidates: [],
               judgedAt: null,
               rubric: withStatuses(
-                rubricAfterContentEdit("project", statuses(details.rubric), scenePeriodStatus(periodOf(item), await rangeOf(tx, userId, item))),
+                rubricAfterContentEdit("project", statuses(details.rubric), scenePeriodStatus(periodOf(item), item.startMonth !== null ? periodOf(item) : await borrowedPeriod(tx, userId, item.parentId))),
                 details.rubric,
               ),
             },

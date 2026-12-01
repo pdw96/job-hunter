@@ -177,8 +177,21 @@ test("답하기 전인 주장의 구절을 업무에서 지우면 주장도 없�
   const { id, dutyIds } = await importJob();
   await updateItem(db, "u1", dutyIds[1], { period: none, details: { name: "주간 보고서 작성" } });
   expect(await listItemClaims(db, "u1", id)).toEqual([]);
+  // 가져온 항목은 주장이 없어도 새 내용에서 주장을 찾는다
   await syncItemClaimsAfterEdit(db, id, { period: null, prose: ["거래처 12곳 발굴"], other: [], metrics: [] });
-  expect((await listItemClaims(db, "u1", id)).map((c) => c.quote)).toEqual([]); // 주장이 없는 항목은 새로 만들지 않는다
+  expect((await listItemClaims(db, "u1", id)).map((c) => c.quote)).toEqual(["거래처 12곳 발굴"]);
+});
+
+test("가져온 경력에 주장이 없어도 담당 업무를 고쳐 숫자를 넣으면 주장이 생긴다. 지웠다 다시 쓰면 다시 묻는다", async () => {
+  const { id, dutyIds } = await importJob("u1", ["물류센터 출고 일정 관리"]);
+  expect(await listItemClaims(db, "u1", id)).toEqual([]);
+  await updateItem(db, "u1", dutyIds[0], { period: none, details: { name: "거래처 12곳 발굴" } });
+  expect((await listItemClaims(db, "u1", id)).map((c) => [c.quote, c.status])).toEqual([["거래처 12곳 발굴", "pending"]]);
+  expect((await getItem(db, "u1", id))?.isConfirmed).toBe(false);
+  await updateItem(db, "u1", dutyIds[0], { period: none, details: { name: "거래처 발굴" } });
+  expect(await listItemClaims(db, "u1", id)).toEqual([]);
+  await updateItem(db, "u1", dutyIds[0], { period: none, details: { name: "거래처 12곳 발굴" } });
+  expect((await listItemClaims(db, "u1", id)).map((c) => c.status)).toEqual(["pending"]);
 });
 
 test("고친 뒤에도 열린 주장이 남으면 확인이 풀리고, 맞음을 눌러도 open_claims", async () => {

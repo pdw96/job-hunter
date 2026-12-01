@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/types";
 import { ownsTrack } from "../tracks/repo";
-import { subjectOfItem } from "./claims";
-import { hasOpenItemClaims, syncItemClaimsAfterEdit } from "./item-claims-repo";
+import { borrowedPeriod, hasOpenItemClaims, subjectOfRow, syncItemClaimsAfterEdit } from "./item-claims-repo";
 import { ITEM_CONTENT_FIELDS, type ItemDetails, type ItemInputDetails, type ItemPeriod } from "./item-input";
 import { canPlace, type ItemKind } from "./item-kinds";
 import type { Scope } from "./options";
@@ -65,27 +64,6 @@ function toItem(row: Row): Item {
 async function loadParent(tx: Tx, userId: string, parentId: string): Promise<Row | null> {
   const [row] = await tx.select().from(items).where(mine(userId, parentId)).limit(1);
   return row ?? null;
-}
-
-// 성과의 기간이 비면 가장 가까운 조상 중 시작 월이 있는 기간을 빌린다
-async function borrowedPeriod(tx: Tx, userId: string, parentId: string | null): Promise<ItemPeriod> {
-  let cursor = parentId;
-  for (let depth = 0; cursor && depth < 10; depth++) {
-    const row = await loadParent(tx, userId, cursor);
-    if (!row) break;
-    if (row.startMonth !== null) return periodOf(row);
-    cursor = row.parentId;
-  }
-  return { startMonth: null, endMonth: null, isOngoing: false };
-}
-
-// 경력의 주장은 담당 업무 이름에서 찾으므로, 경력이면 자식 담당 업무를 불러 대상 글을 만든다
-async function subjectOfRow(tx: Tx, row: Row) {
-  const children =
-    row.kind === "job"
-      ? await tx.select().from(items).where(and(eq(items.parentId, row.id), eq(items.kind, "duty"))).orderBy(asc(items.position), asc(items.createdAt))
-      : [];
-  return subjectOfItem(toItem(row), children.map(toItem));
 }
 
 export async function listItems(db: Db, userId: string): Promise<Item[]> {
@@ -210,7 +188,7 @@ export async function updateItem(
     const [row] = await tx.select().from(items).where(mine(userId, id)).limit(1);
     await syncItemClaimsAfterEdit(tx, id, await subjectOfRow(tx, row));
     const blocked = await hasOpenItemClaims(tx, id);
-    await tx.update(items).set({ confirmedAt: blocked ? null : new Date() }).where(mine(userId, id));
+    await tx.update(items).set({ confirmedAt: blocked ? null : new Date(), updatedAt: new Date() }).where(mine(userId, id));
 
     // 담당 업무 이름이 바뀌면 경력의 대상 글이 바뀐다
     if (current.kind === "duty" && current.parentId) {
