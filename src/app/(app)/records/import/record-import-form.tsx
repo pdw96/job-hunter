@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ITEM_KIND_LABELS, type ItemKind } from "@/modules/experiences/item-kinds";
 import type { CreatedImportItem } from "@/modules/experiences/record-import";
-import { importRecordsAction } from "@/modules/experiences/record-actions";
+import { importRecordsAction } from "@/modules/experiences/import-actions";
 import { type ImportKit, ImportScreen } from "../_shared/import-form";
 
 // 담당 업무와 성과는 바로 앞의 경력·프로젝트 등에 딸려 만들어진다(만든 순서대로 보인다)
