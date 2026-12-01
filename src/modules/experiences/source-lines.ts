@@ -57,7 +57,7 @@ export type CareerSource = {
   endMonth: string | null;
   isOngoing: boolean;
   duties: string[];
-  contentVersion: number; // 경력의 contentVersion(머리만)
+  contentVersion: number; // 옛 원천: 경력의 contentVersion(머리만). 항목 원천: 경력과 그 트랙에서 쓰는 담당 업무들의 (id, 버전) 해시
   scope: "use" | "summary";
   items: CareerItemSource[]; // 최근 순
 };

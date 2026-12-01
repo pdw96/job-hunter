@@ -86,8 +86,9 @@ function resumeOrganization(ctx: Ctx, head: Item): string | null {
 }
 const headKindOf = (head: Item): Kind => HEAD_RESUME_KIND[head.kind as HeadKind];
 
-// 경력 바로 아래 확인된 담당 업무(position 순)
-const dutiesOf = (ctx: Ctx, jobId: string): Item<"duty">[] => ofKind(ctx.children.get(jobId) ?? [], "duty").filter((duty) => duty.isConfirmed);
+// 경력 바로 아래 확인됐고 그 트랙에서 제외하지 않은 담당 업무(position 순)
+const dutiesOf = (ctx: Ctx, jobId: string): Item<"duty">[] =>
+  ofKind(ctx.children.get(jobId) ?? [], "duty").filter((duty) => duty.isConfirmed && scopeOf(ctx, duty.id) !== "exclude");
 // 회사 머리(경력기술서)와 경력 근거의 버전: 경력과 담당 업무 항목들의 (id, 버전)
 const jobVersion = (job: Item<"job">, duties: Item<"duty">[]) => versionHash([job.id, job.contentVersion, ...duties.flatMap((duty) => [duty.id, duty.contentVersion])]);
 // 조상마다 (id, 버전, 확인이면 "confirmed")

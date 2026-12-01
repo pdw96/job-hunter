@@ -366,6 +366,32 @@ test("업무 아래 성과는 경력 몫이고, 경력 안 프로젝트 아래 �
   expect(byId.get(projectId)?.actions).not.toContain("[업무 아래 일]");
 });
 
+test("제외한 경력 안의 프로젝트는 이력서에 없다", async () => {
+  const jobId = await addJob();
+  const inner = await addProject(jobId);
+  const solo = await addProject(null, { name: "개인 블로그" });
+  await setItemTrackScope(db, "u1", jobId, t1, "exclude");
+  const ids = (await resume()).map((s) => s.id);
+  expect(ids).not.toContain(jobId);
+  expect(ids).not.toContain(inner);
+  expect(ids).toContain(solo);
+});
+
+test("업무 범위가 요약만이면 그 아래 성과에 (요약만)이 붙고, 제외면 빠진다", async () => {
+  const jobId = await addJob({}, JOB_PERIOD, { duties: [] });
+  const dutyId = await addDuty(jobId, "재고 관리");
+  const id = await addResult(dutyId, { title: "업무 아래 일" });
+  await setItemTrackScope(db, "u1", dutyId, t1, "summary");
+  const [source] = await resume();
+  expect(source.actions).toMatch(/\[업무 아래 일\][^\n]*\(요약만\)/);
+  const [career] = await careers();
+  expect(career.items.map((item) => [item.id, item.scope])).toEqual([[id, "summary"]]);
+
+  await setItemTrackScope(db, "u1", dutyId, t1, "exclude");
+  expect((await resume())[0].actions).toBeNull();
+  expect((await careers())[0].items).toEqual([]);
+});
+
 test("장면 없는 확인된 프로젝트도 나오고, 소속은 소속 조직 이름이다", async () => {
   const jobId = await addJob();
   const projectId = await addProject(jobId);
@@ -509,6 +535,22 @@ test("확인된 경력마다 하나, 입사 월 최근 순", async () => {
     items: [],
   });
   expect(list[0]).toMatchObject({ department: null, title: null, endMonth: null, isOngoing: true, duties: [] });
+});
+
+test("트랙에서 제외한 담당 업무는 그 트랙의 담당 업무 줄에 없고 다른 트랙에는 있다", async () => {
+  const t3 = await track("u1");
+  const jobId = await addJob({}, JOB_PERIOD, { duties: [] });
+  await addDuty(jobId, "재고 관리");
+  const hidden = await addDuty(jobId, "생산계획");
+  const before = (await careers())[0].contentVersion;
+  await setItemTrackScope(db, "u1", hidden, t1, "exclude");
+  expect((await careers())[0].duties).toEqual(["재고 관리"]);
+  expect((await resume())[0].duties).toEqual(["재고 관리"]);
+  expect((await evidence())[0].actions).toBe("재고 관리");
+  expect((await careers())[0].contentVersion).not.toBe(before);
+  expect((await careers(t3))[0].duties).toEqual(["재고 관리", "생산계획"]);
+  expect((await resume(t3))[0].duties).toEqual(["재고 관리", "생산계획"]);
+  expect((await evidence(t3))[0].actions).toBe("재고 관리\n생산계획");
 });
 
 test("경력 원천의 담당 업무는 업무 항목 이름이다", async () => {
