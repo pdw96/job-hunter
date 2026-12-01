@@ -65,9 +65,7 @@ async function importJob(userId = "u1", names = duties, over: Partial<ItemInputD
   const id = await make("job", null, { ...jobDetails, ...over }, period, userId);
   const dutyIds: string[] = [];
   for (const name of names) dutyIds.push(await make("duty", id, { name }, none, userId));
-  const item = await getItem(db, userId, id);
-  if (!item) throw new Error("no item");
-  await insertItemClaims(db, userId, id, findClaims(subjectOfItem(item, (await listItems(db, userId)).filter((i) => i.parentId === id))));
+  // 담당 업무를 만들 때 경력의 주장이 이미 맞춰진다
   return { id, dutyIds };
 }
 async function importProject(userId = "u1", details = projectDetails) {
