@@ -117,6 +117,14 @@ test("남의 항목 아래에는 만들 수 없다", async () => {
   expect(await countItems(db, "u1")).toBe(0);
 });
 
+test("countItems: 담당 업무는 세지 않는다(옛 경력의 담당 업무 줄이 기록 수를 늘리지 않게)", async () => {
+  const id = await job();
+  await duty(id);
+  await duty(id);
+  expect(await countItems(db, "u1")).toBe(1);
+  expect(await countItems(db, "u2")).toBe(0);
+});
+
 test("다른 사용자의 것은 읽히지 않는다", async () => {
   const id = await job();
   const d = await duty(id);

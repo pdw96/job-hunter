@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/types";
 import { ownsTrack } from "../tracks/repo";
 import { borrowedPeriod, hasOpenItemClaims, subjectOfRow, syncItemClaimsAfterEdit } from "./item-claims-repo";
@@ -76,8 +76,12 @@ export async function getItem(db: Db, userId: string, id: string): Promise<Item 
   return row ? toItem(row) : null;
 }
 
+// 홈의 "경험 기록 N건". 담당 업무는 경력의 한 칸이었으므로 세지 않는다(바꾼 뒤 수가 튀지 않게)
 export async function countItems(db: Db, userId: string): Promise<number> {
-  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(items).where(eq(items.userId, userId));
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(items)
+    .where(and(eq(items.userId, userId), ne(items.kind, "duty")));
   return row?.n ?? 0;
 }
 
