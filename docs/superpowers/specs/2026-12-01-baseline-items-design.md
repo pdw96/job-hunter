@@ -74,7 +74,9 @@ experiences_items
 - **직접 적거나 고친 것은 저장하는 순간 확인된 것이다.** `source`가 `manual`이면 저장할 때 `confirmed_at`을 채운다
 - **AI 인터뷰가 정리한 이야기**는 저장 전에 화면에 보이고, 사용자가 보고 `저장`을 누르면 확인된 것이다. 누르기 전까지는 저장하지 않는다(초안)
 - **가져온 자료**(노션 zip·글 붙여 넣기)만 지금처럼 주장별 확인을 거친다. 주장을 다 닫고 `맞음`을 눌러야 확인된다(CLAUDE.md: 가져온 자료는 확인이 필요한 주장)
-- 루브릭(상황·행동·결과 등이 있는지)은 확인 조건이 아니다. 비었거나 약한 곳을 알려 주는 안내로만 남는다
+- 루브릭(상황·행동·결과 등이 있는지)은 확인 조건이 아니다. 비었거나 약한 곳을 알려 주는 안내로만 남는다. 서류 쪽 거르기에서도 빠진다: 지금은 사례를 서류에 쓰려면 루브릭의 기간·역할·수준이 `met`이어야 하고(`sceneUsable`), 수치는 `rubric.metrics`가 `met`일 때만 넘어간다(`sceneMetrics`). 앞으로는 `confirmed_at`만 본다. 수치도 확인된 항목이면 넘긴다. 사용자가 직접 적은 수치는 기록에 있는 숫자이고, "기록에 없는 숫자" 검사(`numbersIn`)는 서류 쪽에 그대로 남는다. `partial`(부분 확인) 상태는 `result`에서 없어진다 (제가 정함: 사용자가 정한 "저장하면 확인"을 따르면 이렇게 된다)
+- AI 판정(루브릭 채우기)은 자동으로 돌지 않고, 이야기 옆 `점검 받기`를 누를 때만 돈다 (제가 정함: 안내로만 쓰이므로 매번 비용을 쓸 이유가 없다)
+- 가져온 항목에 주장이 남아 있으면, 칸을 고치거나 위치를 바꿔도 확인되지 않는다. 주장을 다 닫아야 한다. 주장이 남지 않은 미확인 항목은 `맞음`을 누르거나 고쳐서 저장하면 확인된다. 위치 바꾸기만으로는 확인되지 않는다. `source`는 고쳐도 바꾸지 않는다 (제가 정함: CLAUDE.md의 "가져온 자료는 확인이 필요한 주장"을 지키면서, 주장이 없는 것은 한 번 보고 저장하면 되게 했다)
 - `docs/conventions.md`의 AI 규칙 3("AI가 만든 기록은 항상 미확인")은 "사용자가 보고 저장하기 전까지 미확인"으로 고친다
 
 ### 4. 화면: 사람인식 한 페이지
@@ -105,7 +107,7 @@ experiences_items
 
 ### 6. 서류 기능과의 경계
 
-자소서·이력서·경력기술서·채점·제출본은 기록을 `src/modules/experiences/sources.ts` 한 곳으로만 읽는다(`applications`·`postings` 모듈은 그 밖에 `grounding`·`period`·`options` 같은 도우미만 쓴다). **원천 모양(`WritingSource`·`ResumeSource`·`EvidenceCandidate`·`CareerSource`)은 그대로 두고, 그것을 만드는 쪽(`record-sources.ts`)만 항목 표를 읽게 바꾼다.** 거르는 규칙은 지금과 같다.
+자소서·이력서·경력기술서·채점·제출본은 기록을 주로 `src/modules/experiences/sources.ts`로 읽는다(`applications`·`postings` 모듈은 그 밖에 `grounding`·`period`·`options` 같은 도우미만 쓴다). 예외가 둘 있어 함께 고친다: 지원동기 묻기의 `motive-hooks.ts`(`applications/ask.ts`가 부름, `record-sources`·`facts-repo`를 직접 읽음)와 홈 화면(`app/(app)/page.tsx`)의 기록 개수. **원천 모양(`WritingSource`·`ResumeSource`·`EvidenceCandidate`·`CareerSource`)은 그대로 두고, 그것을 만드는 쪽(`record-sources.ts`)만 항목 표를 읽게 바꾼다.** 거르는 규칙은 지금과 같다.
 
 - 자소서 근거: 확인된 `result` 중 조상이 모두 확인됐고 실제 범위가 `사용`인 것. 소속 이름은 조상에서 만든다(예: "○○전자 · 생산관리팀 · 재고 관리")
 - 이력서: 확인된 경력·프로젝트·활동마다 하나(그 아래 확인된 성과를 이어 붙인다)와 확인된 증명 항목 하나씩
@@ -129,14 +131,14 @@ AI 없이 코드로 옮긴다. 결과는 늘 같다.
 | `experiences_record_claims` | 새 주장 표의 행. 장면·경력·프로젝트 칸이 `item_id` |
 | `experiences_interviews`의 `scene_id`·`head_kind`·`head_id` | 새 칸 `item_id` |
 
-- **프로젝트·활동과 제목이 같은 사례**(지금 8개)는 따로 항목을 만들지 않고 그 부모 아래 `result`로 둔다. 이름이 겹쳐 보이지 않게 한 줄은 사례의 결과(없으면 제목)로 채운다. 경력 바로 아래 사례는 담당 업무를 지어내지 않고 경력 바로 아래 `result`로 둔다
-- 확인 상태: 이미 확인된 것은 그대로 확인됨. 확인되지 않았어도 직접 적은 것(`source`가 `manual`·`interview`)은 새 규칙에 따라 확인됨. 가져온 것(`import`)과 옛 기록에서 옮긴 것(`migrate`) 중 확인 안 된 것은 그대로 미확인이고, 주장이 남아 있으면 주장 확인을 거친다
+- **프로젝트·활동과 제목이 같은 사례**(지금 8개)도 다른 사례처럼 원래 id로 그 부모 아래 `result`가 된다(행은 줄지 않는다). 다만 이름이 겹쳐 보이지 않게 한 줄을 사례의 결과(없으면 제목)로 채운다. 같은지는 앞뒤 공백을 지운 제목이 부모 이름과 똑같을 때로 본다 (제가 정함). 경력 바로 아래 사례는 담당 업무를 지어내지 않고 경력 바로 아래 `result`로 둔다
+- 확인 상태: 이미 확인된 것은 그대로 확인됨. 확인되지 않았어도 직접 적은 것(`source`가 `manual`·`interview`)은 새 규칙에 따라 확인됨. 옛 기록에서 옮긴 것(`migrate`)은 `moved_from`으로 옛 기록(`experiences_experiences.source`)을 보고, 그것이 `manual`·`interview`였으면 확인됨으로 한다. 가져온 것(`import`, 또는 옛 기록이 `import`였던 `migrate`) 중 확인 안 된 것은 그대로 미확인이고, 주장이 남아 있으면 주장 확인을 거친다
 - 옮긴 뒤 옛 표에는 쓰지 않는다. 옮기기와 새 화면으로 바꾸기는 같은 배포에 들어가야 한다(그 사이에 옛 화면에서 고친 것이 사라지지 않게)
 - 옛 표는 옮긴 결과를 사용자가 확인할 때까지 남겨 둔다(되돌릴 길)
 
 ### 8. 옛 표 지우기 (이 작업의 마지막)
 
-사용자가 옮긴 결과를 확인하면 지운다. 지우는 것: 옛 기록 표(`experiences_experiences`·`experiences_track_scopes`·`experiences_claims`), 메뉴별 표 8개(`education`·`courses`·`jobs`·`gaps`·`credentials`·`projects`·`activities`·`scenes`), `experiences_record_claims`, `experiences_moves`, 그 표들에 쓰던 코드, 스위치 `newRecordsOn`과 그것을 꺼 둔 테스트 모의, 다시 옮기기(`resetMoves`·`resetBlock`·`ResetMovesButton`)와 `/moving`. DB 자료를 지우므로 합치기 전에 반드시 묻는다(판단표 ②).
+사용자가 옮긴 결과를 확인하면 지운다. 지우는 것: 옛 기록 표(`experiences_experiences`·`experiences_track_scopes`·`experiences_claims`), 메뉴별 표 8개(`education`·`courses`·`jobs`·`gaps`·`credentials`·`projects`·`activities`·`scenes`), `experiences_record_claims`, `experiences_moves`, 그 표들에 쓰던 코드, 스위치 `newRecordsOn`과 그것을 꺼 둔 테스트 모의, 다시 옮기기(`resetMoves`·`resetBlock`·`ResetMovesButton`)와 `/moving`. DB 자료를 지우므로 합치기 전에 반드시 묻는다(판단표 ②). 지우기 전에 서류 쪽 자료(이력서 줄·고른 경험·답) 중 옛 기록 id만 가리키는 것이 있는지 센다. 있으면 그 이름을 서류 쪽에 남기는 단계를 넣고 사용자에게 알린다(지금은 `sourceNames`가 옛 표 이름을 함께 읽어 "지운 경험"이 되지 않게 막고 있다).
 
 ## 하지 않는 것
 
@@ -148,7 +150,7 @@ AI 없이 코드로 옮긴다. 결과는 늘 같다.
 ## 피해야 할 것 (그러면 실패다)
 
 - 묶음을 하나 더 허용하려고 또 마이그레이션을 쓰게 된다
-- 옮기다가 기록이나 확인 상태가 사라진다. 옮기기 전과 후의 개수가 종류별로 맞아야 한다(사례 8개를 합친 것만 빼고)
+- 옮기다가 기록이나 확인 상태가 사라진다. 옮기기 전과 후의 개수가 종류별로 맞아야 한다(새로 생기는 담당 업무만 늘어난다)
 - 서류 쪽(자소서 고른 경험, 이력서 줄)이 옮긴 뒤 다른 경험을 가리키거나 "지운 경험"이 된다
 - 옮기기에 AI를 부른다
 - 화면이 또 여러 탭·여러 페이지로 흩어져 한눈에 보이지 않는다
