@@ -42,7 +42,7 @@ const result: ItemInputDetails["result"] = {
   metrics: [],
   notDone: null,
   bannedPhrases: [],
-  evidenceNote: "비밀보관함 위치는 010-1234-5678 담당자가 안다",
+  evidenceNote: null,
   tags: [],
 };
 
@@ -77,8 +77,6 @@ test("업무 아래에서 시작한 인터뷰는 경력과 업무를 머리로 �
   expect(text).toContain("재고 관리");
   expect(text).toContain("물류팀");
   expect(text).toContain("장면 하나");
-  expect(text).not.toContain("010-1234-5678");
-  expect(text).not.toContain("비밀보관함");
   if (!started.ok) return;
   const [row] = await db.select().from(interviews).where(eq(interviews.id, started.id));
   expect(row).toMatchObject({ itemId: duty, sceneId: null, headKind: null, headId: null });

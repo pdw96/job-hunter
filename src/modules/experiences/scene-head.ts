@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/types";
-import { activityLabels, courseLabels, coursePeriod, educationLabels, educationPeriod, jobLabels, projectLabels } from "./head-labels";
+import { activityLabels, type SceneHead, courseLabels, coursePeriod, educationLabels, educationPeriod, jobLabels, projectLabels } from "./head-labels";
 import type { SceneInput } from "./record-input";
 import type { HeadRef } from "./record-options";
 import { activities, courses, education, jobs, projects, scenes } from "./schema";
@@ -10,13 +10,7 @@ import type { HeadPeriod } from "./scene-rules";
 
 type Tx = Pick<Db, "select">;
 
-export type SceneHead = {
-  ref: HeadRef;
-  isConfirmed: boolean;
-  contentVersion: number; // 머리의 내용 버전. 판정하는 사이 머리가 바뀌었는지 본다
-  period: HeadPeriod;
-  labels: [string, string | null][]; // AI에게 보낼 머리의 이름 칸(연락처는 없다)
-};
+export type { SceneHead };
 
 export async function loadHead(db: Tx, userId: string, ref: HeadRef): Promise<SceneHead | null> {
   if (ref.kind === "job") {

@@ -1,11 +1,20 @@
 import type { CourseInput, EducationInput } from "./record-input";
-import { DEGREE_LABELS } from "./record-options";
+import { DEGREE_LABELS, type HeadRef } from "./record-options";
 import type { HeadPeriod } from "./scene-rules";
 
 // AI에게 보낼 머리의 이름 칸과 기간 규칙. DB를 읽지 않는 순수 함수라 옛 표(scene-head)와 항목(item-interview)이 함께 쓴다.
 // 연락처·증빙 메모·학교 소재지·학점은 담지 않는다.
 
 export type HeadLabels = [string, string | null][];
+
+// 장면이 딸린 머리를 AI에게 보일 모양. 옛 표(scene-head)와 항목(item-interview)이 함께 쓴다
+export type SceneHead = {
+  ref: HeadRef;
+  isConfirmed: boolean;
+  contentVersion: number; // 머리의 내용 버전. 판정하는 사이 머리가 바뀌었는지 본다
+  period: HeadPeriod;
+  labels: HeadLabels; // AI에게 보낼 머리의 이름 칸(연락처는 없다)
+};
 
 export const jobLabels = (row: { company: string; department: string | null; title: string | null }): HeadLabels => [
   ["회사", row.company],

@@ -12,6 +12,7 @@ import {
   type HeadLabels,
   jobLabels,
   projectLabels,
+  type SceneHead,
 } from "./head-labels";
 import { type AnswerResult, appendAnswer, firstQuestion, getInterview } from "./interview";
 import { listItemClaims } from "./item-claims-repo";
@@ -26,7 +27,6 @@ import {
   requestSceneDraft,
   type SceneDraftWarnings,
 } from "./scene-interview";
-import type { SceneHead } from "./scene-head";
 import type { HeadPeriod } from "./scene-rules";
 import { interviews, items } from "./schema";
 

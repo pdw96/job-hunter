@@ -81,7 +81,7 @@ test("판정이 미달이면 rubric.result가 아닌 해당 항목이 unmet이�
   expect((await details(id)).rubric.metrics).toEqual({ status: "unmet", note: "기준을 적어 주세요" });
 });
 
-test("닫은 항목은 판정이 덮어쓰지 않고, 전체 AI 요청에 증빙 메모가 간다", async () => {
+test("닫은 항목은 판정이 덮어쓰지 않고, AI 요청에 증빙 메모가 간다", async () => {
   const id = await make();
   await setResultRubricClosed(db, "u1", id, "evidence", true);
   const ai = createFakeAi([mixed]);
@@ -91,6 +91,7 @@ test("닫은 항목은 판정이 덮어쓰지 않고, 전체 AI 요청에 증빙
   expect(d.rubric.level.status).toBe("unmet");
   expect(ai.requests[0].messages[0].text).toContain("가나다 주식회사");
   expect(ai.requests[0].messages[0].text).toContain("결제 장애 대응");
+  expect(ai.requests[0].messages[0].text).toContain("보고서는 공유 드라이브에 있음");
 });
 
 test("판정 중에 고쳐졌으면 반영하지 않는다", async () => {
