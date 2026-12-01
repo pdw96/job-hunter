@@ -1,0 +1,161 @@
+import { describe, expect, test } from "vitest";
+import { addButtons, buildSectionViews, deleteMessage, itemSummary, moveIndexes, relatedLabel } from "./item-view";
+
+describe("addButtons", () => {
+  test("섹션 맨 아래 추가 단추는 섹션마다 하나", () => {
+    expect(addButtons(null)).toEqual([
+      { kind: "job", label: "+ 경력 추가" },
+      { kind: "education", label: "+ 학교 추가" },
+      { kind: "course", label: "+ 교육 과정 추가" },
+      { kind: "activity", label: "+ 활동 추가" },
+      { kind: "project", label: "+ 프로젝트 추가" },
+      { kind: "license", label: "+ 자격증 추가" },
+      { kind: "language", label: "+ 어학 추가" },
+      { kind: "award", label: "+ 수상 추가" },
+      { kind: "gap", label: "+ 공백 추가" },
+    ]);
+  });
+
+  test("경력 아래 추가 단추는 담당 업무와 프로젝트", () => {
+    expect(addButtons("job")).toEqual([
+      { kind: "duty", label: "+ 담당 업무" },
+      { kind: "project", label: "+ 프로젝트" },
+    ]);
+  });
+
+  test("담당 업무 아래는 성과 한 줄", () => {
+    expect(addButtons("duty")).toEqual([{ kind: "result", label: "+ 성과 한 줄" }]);
+    expect(addButtons("project")).toEqual([{ kind: "result", label: "+ 성과 한 줄" }]);
+  });
+
+  test("학교·교육 과정·활동 아래는 성과 한 줄과 프로젝트", () => {
+    for (const kind of ["education", "course", "activity"] as const) {
+      expect(addButtons(kind)).toEqual([
+        { kind: "result", label: "+ 성과 한 줄" },
+        { kind: "project", label: "+ 프로젝트" },
+      ]);
+    }
+  });
+
+  test("성과·자격·어학·수상·공백 아래는 아무것도 없다", () => {
+    for (const kind of ["result", "license", "language", "award", "gap"] as const) expect(addButtons(kind)).toEqual([]);
+  });
+});
+
+describe("deleteMessage", () => {
+  test("지우기 문구", () => {
+    expect(deleteMessage(0)).toBe("지울까요?");
+    expect(deleteMessage(3)).toBe("아래 항목 3개도 함께 지워집니다. 지울까요?");
+  });
+});
+
+describe("moveIndexes", () => {
+  // 맨 위 형제는 모든 섹션이 함께 쓴다. 같은 섹션(같은 종류)끼리만 위아래로 움직인다
+  const top = [
+    { id: "j1", kind: "job" as const },
+    { id: "e1", kind: "education" as const },
+    { id: "j2", kind: "job" as const },
+    { id: "j3", kind: "job" as const },
+  ];
+
+  test("맨 위 항목은 같은 종류의 앞 항목 앞으로 간다", () => {
+    expect(moveIndexes(top, "j2", true)).toEqual({ up: 0, down: 3 });
+  });
+
+  test("끝에 있으면 그쪽으로는 움직이지 않는다", () => {
+    expect(moveIndexes(top, "j1", true)).toEqual({ up: null, down: 2 });
+    expect(moveIndexes(top, "j3", true)).toEqual({ up: 2, down: null });
+    expect(moveIndexes(top, "e1", true)).toEqual({ up: null, down: null });
+  });
+
+  test("자식은 종류와 상관없이 형제 순서대로", () => {
+    const children = [
+      { id: "d1", kind: "duty" as const },
+      { id: "p1", kind: "project" as const },
+      { id: "d2", kind: "duty" as const },
+    ];
+    expect(moveIndexes(children, "p1", false)).toEqual({ up: 0, down: 2 });
+  });
+
+  test("형제 목록에 없으면 움직이지 않는다", () => {
+    expect(moveIndexes(top, "x", true)).toEqual({ up: null, down: null });
+  });
+});
+
+describe("itemSummary·relatedLabel", () => {
+  const base = {
+    parentId: null,
+    position: 0,
+    period: { startMonth: null, endMonth: null, isOngoing: false },
+    isConfirmed: true,
+    source: "manual" as const,
+    contentVersion: 0,
+    trackScopes: {},
+    movedFrom: null,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+  };
+  const project = { ...base, id: "p1", kind: "project" as const, details: { name: "장애 대응 자동화", role: null, tools: [], summary: null, bannedPhrases: [] } };
+  const award = {
+    ...base,
+    id: "a1",
+    kind: "award" as const,
+    period: { startMonth: "2024-01", endMonth: null, isOngoing: false },
+    details: { name: "최종 발표 우수상", issuer: "가나 아카데미", score: null, relatedItemId: "p1" },
+  };
+
+  test("다른 항목 안의 프로젝트는 이름 앞에 `프로젝트`가 붙는다", () => {
+    expect(itemSummary(project, true).title).toBe("프로젝트 · 장애 대응 자동화");
+    expect(itemSummary(project).title).toBe("장애 대응 자동화");
+  });
+
+  test("수상 줄은 관련 항목을 `연결:`로 보인다", () => {
+    const byId = new Map([project, award].map((item) => [item.id, item]));
+    expect(itemSummary(award).meta).toEqual(["가나 아카데미", "2024.01"]);
+    expect(relatedLabel(award, byId)).toBe("연결: 프로젝트 · 장애 대응 자동화");
+    expect(relatedLabel({ ...award, details: { ...award.details, relatedItemId: null } }, byId)).toBeNull();
+  });
+});
+
+describe("buildSectionViews", () => {
+  const at = (n: number) => new Date(2026, 0, n);
+  const row = (id: string, kind: "job" | "duty" | "result" | "education", parentId: string | null, position: number, details: object, isConfirmed = true) => ({
+    id,
+    kind,
+    parentId,
+    position,
+    period: { startMonth: null, endMonth: null, isOngoing: false },
+    details: details as never,
+    isConfirmed,
+    source: isConfirmed ? ("manual" as const) : ("import" as const),
+    contentVersion: 0,
+    trackScopes: {},
+    movedFrom: null,
+    createdAt: at(position + 1),
+    updatedAt: at(position + 1),
+  });
+  const items = [
+    row("j1", "job", null, 0, { company: "가나전자", department: null, title: null, employment: "regular", bannedPhrases: [] }),
+    row("e1", "education", null, 1, { schoolName: "다라대학교", major: null, degree: "bachelor", status: "graduated", location: null, gpa: null, gpaScale: null }),
+    row("d1", "duty", "j1", 0, { name: "재고 관리" }),
+    row("r1", "result", "d1", 0, { title: "재고 오차를 줄임" }, false),
+  ];
+
+  test("섹션 순서대로, 자식은 카드 아래에 들여 쓴다", () => {
+    const { sections, needsCheck } = buildSectionViews(items, { r1: 2 }, {});
+    expect(sections.map((s) => s.kind)).toEqual(["job", "education", "course", "activity", "project", "license", "language", "award", "gap"]);
+    const job = sections[0].items[0];
+    expect(job.title).toBe("가나전자");
+    expect(job.descendants).toBe(2);
+    expect(job.children[0].title).toBe("담당 업무 · 재고 관리");
+    expect(job.children[0].children[0].openClaims).toBe(2);
+    expect(sections[0].add).toEqual({ kind: "job", label: "+ 경력 추가" });
+    expect(needsCheck).toEqual([{ id: "r1", label: "성과 한 줄 · 재고 오차를 줄임" }]);
+  });
+
+  test("위치 바꾸기 후보에는 자기와 자손이 없다", () => {
+    const { sections } = buildSectionViews(items, {}, {});
+    const duty = sections[0].items[0].children[0];
+    expect(duty.moveOptions.map((o) => o.value)).toEqual(["j1"]);
+  });
+});

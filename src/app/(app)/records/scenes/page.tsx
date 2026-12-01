@@ -131,7 +131,7 @@ export default async function ScenesPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">경험 사례</h1>
-      <RecordTabs current="scenes" />
+      <RecordTabs current="history" />
 
       <div className="relative">
         <SectionNav sections={SCENE_SECTIONS} />
