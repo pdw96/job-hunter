@@ -362,6 +362,9 @@ test("가져온 경력은 업무 항목과 경력 아래 성과로 저장된다"
   expect(results[0].details).not.toHaveProperty("head");
   expect(all.every((item) => !item.isConfirmed && item.source === "import")).toBe(true);
   expect((await listItemClaims(db, "u1", job.id)).some((claim) => claim.quote === "SNS 채널 운영을 총괄")).toBe(true);
+  // 담당 업무를 만들 때 맞춰진 주장이 계획의 주장과 겹쳐 두 번 들어가지 않는다
+  const stored = (await listItemClaims(db, "u1", job.id)).map((claim) => `${claim.kind}:${claim.quote}`).sort();
+  expect(stored).toEqual(plan.jobs[0].claims.map((claim) => `${claim.kind}:${claim.quote}`).sort());
   expect((await listItemClaims(db, "u1", results[0].id)).some((claim) => claim.quote.includes("30%"))).toBe(true);
   expect(created.find((item) => item.kind === "job")).toEqual({ kind: "job", id: job.id, name: "가나다커머스" });
   expect(created.filter((item) => item.kind === "duty").map((item) => item.name)).toEqual(["SNS 채널 운영을 총괄", "고객 설문을 설계하고 결과를 정리했다"]);

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/types";
 import { type AiClient, type AiFailure, runAi } from "@/modules/ai/client";
@@ -19,6 +20,7 @@ import { insertItemClaims } from "./item-claims-repo";
 import type { ItemPeriod } from "./item-input";
 import type { ItemKind } from "./item-kinds";
 import { createItem } from "./items-repo";
+import { itemClaims } from "./schema";
 import { type Kind, KIND_LABELS, LIMITS, type Scope } from "./options";
 import { RECORD_IMPORT_SYSTEM } from "./prompts";
 import { insertRecordClaims } from "./record-claims-repo";
@@ -522,12 +524,15 @@ export async function saveImportPlanAsItems(db: Db, userId: string, plan: Import
       await add("gap", null, period, omitKeys(input, ["startMonth", "endMonth"]), name);
     }
     for (const job of plan.jobs) {
-      const id = await add("job", null, own(job.input), omitKeys(job.input, ["startMonth", "endMonth", "isOngoing", "duties"]), job.input.company, job.claims);
+      const id = await add("job", null, own(job.input), omitKeys(job.input, ["startMonth", "endMonth", "isOngoing", "duties"]), job.input.company);
       ids.job.push(id);
       for (const line of job.input.duties) {
         const name = line.trim();
         if (name !== "") await add("duty", id, { startMonth: null, endMonth: null, isOngoing: false }, { name }, name);
       }
+      // 담당 업무를 만들 때 맞춰진 주장을 계획의 주장(AI가 찾은 것 포함)으로 바꾼다
+      await t.delete(itemClaims).where(eq(itemClaims.itemId, id));
+      await insertItemClaims(t, userId, id, job.claims);
       await results(id, job.scenes);
     }
     for (const project of plan.projects) {
