@@ -1,6 +1,9 @@
 import type { Db } from "@/db/types";
 import { ownsTrack } from "@/modules/tracks/repo";
 import { type Fact, listFacts } from "./facts-repo";
+import { effectiveScope } from "./item-tree";
+import { listItemWritingSources } from "./item-sources";
+import { type Item, listItems } from "./items-repo";
 import { CREDENTIAL_TYPE_LABELS } from "./record-options";
 import { listSceneWritingSources } from "./record-sources";
 
@@ -41,5 +44,38 @@ export async function listMotiveHooks(db: Db, userId: string, trackId: string): 
     label: fact.value.name,
     detail: joined([fact.value.name, CREDENTIAL_TYPE_LABELS[fact.value.type]], " · "),
   }));
+  return [...scenes, ...education, ...courses, ...credentials].slice(0, MAX_HOOKS);
+}
+
+// 같은 규칙을 경험 항목(experiences_items)에서 읽는다. Task 12에서 listMotiveHooks를 이것으로 바꿔 끼운다
+export async function listItemMotiveHooks(db: Db, userId: string, trackId: string): Promise<MotiveHook[]> {
+  if (!(await ownsTrack(db, userId, trackId))) return [];
+  const [sources, all] = await Promise.all([listItemWritingSources(db, userId, trackId), listItems(db, userId)]);
+  const byId = new Map(all.map((item) => [item.id, item]));
+  const usable = (item: Item) => item.isConfirmed && effectiveScope(byId, item.id, trackId) !== "exclude";
+  const ofKind = <K extends Item["kind"]>(kind: K) => all.filter((item): item is Item<K> => item.kind === kind && usable(item));
+
+  const scenes: MotiveHook[] = sources.map((s) => ({
+    kind: "scene",
+    label: s.name,
+    detail: cut(joined([s.situation, s.actions, s.result], " / "), SCENE_DETAIL),
+  }));
+  const education: MotiveHook[] = ofKind("education").map(({ details }) => ({
+    kind: "education",
+    label: details.schoolName,
+    detail: joined([details.schoolName, details.major], " · "),
+  }));
+  const courses: MotiveHook[] = ofKind("course").map(({ details }) => ({
+    kind: "course",
+    label: details.name,
+    detail: joined([details.name, details.institution, details.learned], " · "),
+  }));
+  const credentials: MotiveHook[] = all
+    .filter((item): item is Item<"license" | "language" | "award"> => (item.kind === "license" || item.kind === "language" || item.kind === "award") && usable(item))
+    .map((item) => ({
+      kind: "credential",
+      label: item.details.name,
+      detail: joined([item.details.name, CREDENTIAL_TYPE_LABELS[item.kind]], " · "),
+    }));
   return [...scenes, ...education, ...courses, ...credentials].slice(0, MAX_HOOKS);
 }
