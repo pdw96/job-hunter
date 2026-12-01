@@ -1,5 +1,6 @@
 import { numbersIn } from "./grounding";
 import type { ExperienceInput, Metric } from "./input";
+import type { Item } from "./items-repo";
 import type { JobInput, ProjectInput, SceneInput } from "./record-input";
 
 // 가져온 기록의 "주장" 규칙. 화면과 DB를 모르는 순수 함수만 둔다.
@@ -92,6 +93,18 @@ export function subjectOfScene(input: SceneInput): ClaimSubject {
 export const subjectOfJob = (input: JobInput): ClaimSubject => ({ period: null, prose: input.duties, other: [], metrics: [] });
 
 export const subjectOfProject = (input: ProjectInput): ClaimSubject => ({ period: null, prose: [input.summary], other: [], metrics: [] });
+
+// 항목의 주장 대상 글. 경력은 담당 업무 이름들(position 순으로 받은 자식 중 duty), 프로젝트·성과는 옛 규칙과 같은 칸. 나머지 종류는 주장이 없다
+type SubjectItem = Pick<Item, "kind" | "period" | "details">;
+export function subjectOfItem(item: SubjectItem, children: Pick<Item, "kind" | "details">[]): ClaimSubject {
+  if (item.kind === "job") {
+    const duties = children.filter((child) => child.kind === "duty").map((child) => (child.details as { name: string }).name);
+    return { period: null, prose: duties, other: [], metrics: [] };
+  }
+  if (item.kind === "project") return subjectOfProject({ ...item.details, ...item.period } as ProjectInput);
+  if (item.kind === "result") return subjectOfScene({ ...item.details, ...item.period } as unknown as SceneInput);
+  return { period: null, prose: [], other: [], metrics: [] };
+}
 
 // 옛 기록(ExperienceInput)을 그대로 넘겨도 받는다
 type SubjectLike = ClaimSubject | ExperienceInput;

@@ -2,14 +2,15 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/types";
 import { ownsTrack } from "../tracks/repo";
-import { blocksConfirmation } from "./claims";
+import { subjectOfItem } from "./claims";
+import { hasOpenItemClaims, syncItemClaimsAfterEdit } from "./item-claims-repo";
 import { ITEM_CONTENT_FIELDS, type ItemDetails, type ItemInputDetails, type ItemPeriod } from "./item-input";
 import { canPlace, type ItemKind } from "./item-kinds";
 import type { Scope } from "./options";
 import type { RecordSource } from "./record-options";
 import { statuses, withStatuses } from "./rubric-store";
 import { scenePeriodStatus } from "./scene-rules";
-import { itemClaims, items, type StoredRubric } from "./schema";
+import { items, type StoredRubric } from "./schema";
 import { initialRubric, rubricAfterContentEdit } from "./verification";
 
 // 경험 항목(experiences_items)의 저장. 모든 쓰기는 트랜잭션 안에서 하고, 부모는 늘 본인 항목이어야 하며 놓이는 곳 규칙(PLACEMENT)을 지킨다.
@@ -78,8 +79,14 @@ async function borrowedPeriod(tx: Tx, userId: string, parentId: string | null): 
   return { startMonth: null, endMonth: null, isOngoing: false };
 }
 
-const hasBlockingClaims = async (tx: Tx, itemId: string): Promise<boolean> =>
-  blocksConfirmation(await tx.select({ status: itemClaims.status }).from(itemClaims).where(eq(itemClaims.itemId, itemId)));
+// 경력의 주장은 담당 업무 이름에서 찾으므로, 경력이면 자식 담당 업무를 불러 대상 글을 만든다
+async function subjectOfRow(tx: Tx, row: Row) {
+  const children =
+    row.kind === "job"
+      ? await tx.select().from(items).where(and(eq(items.parentId, row.id), eq(items.kind, "duty"))).orderBy(asc(items.position), asc(items.createdAt))
+      : [];
+  return subjectOfItem(toItem(row), children.map(toItem));
+}
 
 export async function listItems(db: Db, userId: string): Promise<Item[]> {
   const rows = await db.select().from(items).where(eq(items.userId, userId)).orderBy(asc(items.position), asc(items.createdAt));
@@ -193,20 +200,26 @@ export async function updateItem(
     }
     if (changed) contentVersion += 1;
 
-    // 주장이 남아 있으면 확인 상태를 그대로 두고, 남은 주장이 없으면 확인으로 채운다
-    const blocked = await hasBlockingClaims(tx, id);
+    const saved = { startMonth: value.period.startMonth, endMonth: value.period.endMonth, isOngoing: value.period.isOngoing, details };
     await tx
       .update(items)
-      .set({
-        startMonth: value.period.startMonth,
-        endMonth: value.period.endMonth,
-        isOngoing: value.period.isOngoing,
-        details,
-        contentVersion,
-        ...(blocked ? {} : { confirmedAt: new Date() }),
-        updatedAt: new Date(),
-      })
+      .set({ ...saved, contentVersion, updatedAt: new Date() })
       .where(mine(userId, id));
+
+    // 주장을 새 내용에 맞춘 뒤, 열린 주장이 남아 있으면 미확인으로 두고 없으면 확인으로 채운다
+    const [row] = await tx.select().from(items).where(mine(userId, id)).limit(1);
+    await syncItemClaimsAfterEdit(tx, id, await subjectOfRow(tx, row));
+    const blocked = await hasOpenItemClaims(tx, id);
+    await tx.update(items).set({ confirmedAt: blocked ? null : new Date() }).where(mine(userId, id));
+
+    // 담당 업무 이름이 바뀌면 경력의 대상 글이 바뀐다
+    if (current.kind === "duty" && current.parentId) {
+      const [parent] = await tx.select().from(items).where(mine(userId, current.parentId)).limit(1);
+      if (parent?.kind === "job") {
+        await syncItemClaimsAfterEdit(tx, parent.id, await subjectOfRow(tx, parent));
+        if (await hasOpenItemClaims(tx, parent.id)) await tx.update(items).set({ confirmedAt: null }).where(mine(userId, parent.id));
+      }
+    }
     return { ok: true as const };
   });
 }
@@ -291,10 +304,17 @@ export async function deleteItem(db: Db, userId: string, id: string): Promise<{ 
 
 export async function confirmItem(db: Db, userId: string, id: string): Promise<Ok | { ok: false; reason: "not_found" | "open_claims" }> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select({ id: items.id }).from(items).where(mine(userId, id)).limit(1);
+    const [row] = await tx.select({ id: items.id, kind: items.kind }).from(items).where(mine(userId, id)).limit(1);
     if (!row) return { ok: false as const, reason: "not_found" as const };
-    if (await hasBlockingClaims(tx, id)) return { ok: false as const, reason: "open_claims" as const };
+    if (await hasOpenItemClaims(tx, id)) return { ok: false as const, reason: "open_claims" as const };
     await tx.update(items).set({ confirmedAt: new Date(), updatedAt: new Date() }).where(mine(userId, id));
+    // 경력을 확인하면 아직 미확인인 담당 업무도 함께 확인한다(담당 업무는 주장이 없고, 이름은 경력의 주장이 덮는다)
+    if (row.kind === "job") {
+      await tx
+        .update(items)
+        .set({ confirmedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(items.userId, userId), eq(items.parentId, id), eq(items.kind, "duty"), sql`${items.confirmedAt} is null`));
+    }
     return { ok: true as const };
   });
 }

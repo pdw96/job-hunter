@@ -62,8 +62,8 @@ async function job(userId = "u1", source: "manual" | "import" = "manual") {
   if (!r.ok) throw new Error(r.reason);
   return r.id;
 }
-async function duty(parentId: string, name = "출고 관리", userId = "u1") {
-  const r = await createItem(db, userId, { kind: "duty", parentId, period: none, details: { name } });
+async function duty(parentId: string, name = "출고 관리", userId = "u1", source: "manual" | "import" = "manual") {
+  const r = await createItem(db, userId, { kind: "duty", parentId, period: none, details: { name }, source });
   if (!r.ok) throw new Error(r.reason);
   return r.id;
 }
@@ -146,7 +146,8 @@ test("내용을 고치면 버전이 오르고 위치만 바꾸면 오르지 않�
 
 test("주장이 남은 가져온 항목은 고쳐도 미확인", async () => {
   const id = await job("u1", "import");
-  await db.insert(itemClaims).values({ id: "c1", userId: "u1", itemId: id, kind: "metric", quote: "73명", origin: "code", status: "pending" });
+  await duty(id, "신규 고객 73명 응대", "u1", "import");
+  await db.insert(itemClaims).values({ id: "c1", userId: "u1", itemId: id, kind: "metric", quote: "신규 고객 73명 응대", origin: "code", status: "pending" });
   await updateItem(db, "u1", id, { period, details: { ...jobDetails, title: "대리" } });
   expect((await getItem(db, "u1", id))?.isConfirmed).toBe(false);
   expect(await confirmItem(db, "u1", id)).toEqual({ ok: false, reason: "open_claims" });
@@ -154,6 +155,21 @@ test("주장이 남은 가져온 항목은 고쳐도 미확인", async () => {
   const clean = await job("u1", "import");
   await updateItem(db, "u1", clean, { period, details: { ...jobDetails, title: "대리" } });
   expect((await getItem(db, "u1", clean))?.isConfirmed).toBe(true);
+});
+
+test("경력을 확인하면 미확인 담당 업무도 함께 확인된다. 열린 주장이 있으면 아무것도 확인되지 않는다", async () => {
+  const id = await job("u1", "import");
+  const d1 = await duty(id, "출고 관리", "u1", "import");
+  const d2 = await duty(id, "재고 실사", "u1", "import");
+  for (const x of [id, d1, d2]) expect((await getItem(db, "u1", x))?.isConfirmed).toBe(false);
+  expect(await confirmItem(db, "u1", id)).toEqual({ ok: true });
+  for (const x of [id, d1, d2]) expect((await getItem(db, "u1", x))?.isConfirmed).toBe(true);
+
+  const open = await job("u1", "import");
+  const od = await duty(open, "신규 고객 73명 응대", "u1", "import");
+  await db.insert(itemClaims).values({ id: "c2", userId: "u1", itemId: open, kind: "metric", quote: "신규 고객 73명 응대", origin: "code", status: "pending" });
+  expect(await confirmItem(db, "u1", open)).toEqual({ ok: false, reason: "open_claims" });
+  for (const x of [open, od]) expect((await getItem(db, "u1", x))?.isConfirmed).toBe(false);
 });
 
 test("확인하면 확인된다", async () => {
