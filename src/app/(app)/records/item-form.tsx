@@ -1,129 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { ItemPeriod } from "@/modules/experiences/item-input";
 import type { ItemKind } from "@/modules/experiences/item-kinds";
 import { LIMITS, SCOPE_LABELS, SCOPES, type Scope } from "@/modules/experiences/options";
-import {
-  DEGREE_LABELS,
-  DEGREES,
-  EMPLOYMENT_LABELS,
-  EMPLOYMENTS,
-  GPA_SCALES,
-  RECORD_LIMITS,
-  SCHOOL_STATUS_LABELS,
-  SCHOOL_STATUSES,
-} from "@/modules/experiences/record-options";
+import { endLocked, factFormState, factRaw, type ItemFormInitial, ONGOING_LABEL, SPECS } from "./item-fields";
+
+export type { ItemFormInitial } from "./item-fields";
 
 // 항목 하나의 고치기 칸. 종류마다 칸이 다르고, 값은 문자열로 들고 있다가 저장할 때 서버가 읽는 모양({ details, period })으로 바꾼다.
 // 서버가 한 번 더 검사한다. 저장은 부모가 넘긴 save가 하고, 성공하면 onSaved로 id를 알린다.
 
+type SaveResult = { ok: true; id: string } | { ok: false; errors: Record<string, string>; message?: string };
 type Option = { value: string; label: string };
 type Values = Record<string, string>;
-type SaveResult = { ok: true; id: string } | { ok: false; errors: Record<string, string>; message?: string };
-type FactKind = Exclude<ItemKind, "result">;
-
-type Spec =
-  | { key: string; label: string; type: "text" | "number"; hint?: string; max?: number; wide?: boolean }
-  | { key: string; label: string; type: "month"; end?: boolean; hint?: string }
-  | { key: string; label: string; type: "choice"; options: Option[]; optional?: boolean }
-  | { key: string; label: string; type: "related" };
-
-const toOptions = <T extends string>(values: readonly T[], labels: Record<T, string>): Option[] => values.map((value) => ({ value, label: labels[value] }));
-
-const START = { key: "startMonth", label: "시작 월", type: "month" } as const;
-const END = { key: "endMonth", label: "끝 월", type: "month", end: true } as const;
-const credential = (nameLabel: string, scoreLabel: string): Spec[] => [
-  { key: "name", label: nameLabel, type: "text", wide: true },
-  { key: "issuer", label: "발급 기관", type: "text" },
-  { key: "startMonth", label: "취득 월", type: "month" },
-  { key: "score", label: scoreLabel, type: "text" },
-];
-
-const SPECS: Record<FactKind, Spec[]> = {
-  job: [
-    { key: "company", label: "회사 이름", type: "text", wide: true },
-    { key: "department", label: "부서", type: "text" },
-    { key: "title", label: "직위·직무", type: "text" },
-    { key: "employment", label: "고용 형태", type: "choice", options: toOptions(EMPLOYMENTS, EMPLOYMENT_LABELS) },
-    START,
-    END,
-  ],
-  duty: [{ key: "name", label: "업무 이름", type: "text", max: RECORD_LIMITS.dutyLength, wide: true, hint: "예: 원자재 재고 관리" }],
-  education: [
-    { key: "schoolName", label: "학교 이름", type: "text", wide: true },
-    { key: "degree", label: "학위", type: "choice", options: toOptions(DEGREES, DEGREE_LABELS) },
-    { key: "status", label: "상태", type: "choice", options: toOptions(SCHOOL_STATUSES, SCHOOL_STATUS_LABELS) },
-    { key: "major", label: "전공", type: "text", hint: "고등학교는 비워도 됩니다" },
-    { key: "location", label: "소재지", type: "text", hint: "예: 서울" },
-    START,
-    END,
-    { key: "gpa", label: "학점", type: "text", hint: "예: 3.8" },
-    { key: "gpaScale", label: "학점 기준", type: "choice", optional: true, options: GPA_SCALES.map((s) => ({ value: s, label: s })) },
-  ],
-  course: [
-    { key: "name", label: "과정 이름", type: "text", wide: true },
-    { key: "institution", label: "기관", type: "text" },
-    { key: "hours", label: "시간", type: "number", hint: "총 교육 시간" },
-    START,
-    END,
-    { key: "learned", label: "배운 것", type: "text", hint: "한 줄로", wide: true },
-  ],
-  activity: [
-    { key: "name", label: "활동 이름", type: "text", wide: true },
-    { key: "organization", label: "단체·기관", type: "text" },
-    { key: "role", label: "역할", type: "text" },
-    START,
-    END,
-  ],
-  project: [
-    { key: "name", label: "프로젝트 이름", type: "text", wide: true },
-    { key: "role", label: "역할", type: "text" },
-    { key: "tools", label: "사용 도구", type: "text", hint: `쉼표로 구분, ${RECORD_LIMITS.tools}개까지` },
-    START,
-    END,
-    { key: "summary", label: "한 줄 소개", type: "text", max: RECORD_LIMITS.summary, wide: true },
-  ],
-  license: credential("자격증 이름", "등급"),
-  language: credential("시험 이름", "점수·등급"),
-  award: [...credential("상 이름", "등급"), { key: "relatedItemId", label: "관련 항목", type: "related" }],
-  gap: [
-    { key: "note", label: "한 일", type: "text", hint: "예: 이직 준비", wide: true },
-    START,
-    { key: "endMonth", label: "끝 월", type: "month", end: true, hint: "비우면 진행 중" },
-  ],
-};
-
-const ONGOING_LABEL: Partial<Record<FactKind, string>> = { job: "재직 중", project: "진행 중", activity: "진행 중" };
-const PERIOD_KEYS = ["startMonth", "endMonth"];
 
 const inputClass = "w-full rounded-lg border border-foreground/20 bg-transparent px-3 py-2";
-
-export type ItemFormInitial = { details: Record<string, unknown>; period: ItemPeriod; trackScopes?: Record<string, Scope> };
-
-function factValues(kind: FactKind, initial: ItemFormInitial | undefined): Values {
-  const out: Values = {};
-  for (const spec of SPECS[kind]) {
-    const raw = PERIOD_KEYS.includes(spec.key) ? initial?.period[spec.key as "startMonth"] : initial?.details[spec.key];
-    if (spec.key === "tools") out[spec.key] = Array.isArray(raw) ? raw.join(", ") : "";
-    else out[spec.key] = raw === null || raw === undefined ? "" : String(raw);
-  }
-  return out;
-}
-
-// 서버가 고치지 않는 칸(쓰면 안 되는 표현)은 처음 값을 그대로 보낸다
-function factRaw(kind: FactKind, values: Values, ongoing: boolean, noEnd: boolean, initial: ItemFormInitial | undefined) {
-  const details: Record<string, unknown> = {};
-  for (const spec of SPECS[kind]) {
-    if (PERIOD_KEYS.includes(spec.key)) continue;
-    const raw = values[spec.key] ?? "";
-    if (spec.key === "tools") details.tools = raw.split(",");
-    else if (spec.type === "related") details.relatedItemId = raw === "" ? null : raw;
-    else details[spec.key] = raw;
-  }
-  if (Array.isArray(initial?.details.bannedPhrases)) details.bannedPhrases = initial.details.bannedPhrases;
-  return { details, period: { startMonth: values.startMonth ?? "", endMonth: noEnd ? "" : (values.endMonth ?? ""), isOngoing: ongoing } };
-}
 
 // ---- 성과 한 줄 ----
 
@@ -199,6 +90,8 @@ function Field({ label, hint, error, warning, children }: { label: string; hint?
   );
 }
 
+const MORE_KEYS = ["startMonth", "endMonth", "metrics", "notDone", "bannedPhrases", "evidenceNote", "tags"];
+
 function ResultFields({
   v,
   set,
@@ -211,15 +104,25 @@ function ResultFields({
   warnings: Record<string, string | undefined>;
 }) {
   const [phrase, setPhrase] = useState("");
-  const moreKeys = ["startMonth", "endMonth", "metrics", "notDone", "bannedPhrases", "evidenceNote", "tags"];
-  const moreOpen =
-    moreKeys.some((key) => errors[key] || warnings[key]) ||
-    v.startMonth !== "" ||
-    v.metrics.length > 0 ||
-    v.notDone !== "" ||
-    v.bannedPhrases.length > 0 ||
-    v.evidenceNote !== "" ||
-    v.tags !== "";
+  // `더 적기`는 처음 한 번만 내용·경고로 펼칠지 정하고, 그 뒤로는 사용자가 연 대로 둔다(쓰는 중에 접히지 않게).
+  // 저장했더니 그 안의 칸에 오류가 나면 다시 펼친다
+  const hasMoreError = (e: Record<string, string>) => MORE_KEYS.some((key) => e[key]);
+  const [moreOpen, setMoreOpen] = useState(
+    () =>
+      hasMoreError(errors) ||
+      MORE_KEYS.some((key) => warnings[key]) ||
+      v.startMonth !== "" ||
+      v.metrics.length > 0 ||
+      v.notDone !== "" ||
+      v.bannedPhrases.length > 0 ||
+      v.evidenceNote !== "" ||
+      v.tags !== "",
+  );
+  const [seenErrors, setSeenErrors] = useState(errors);
+  if (errors !== seenErrors) {
+    setSeenErrors(errors);
+    if (hasMoreError(errors)) setMoreOpen(true);
+  }
 
   function addPhrase() {
     const value = phrase.trim();
@@ -246,7 +149,7 @@ function ResultFields({
           </Field>
         ))}
       </div>
-      <details open={moreOpen} className="space-y-3 rounded-lg border border-foreground/10 p-3">
+      <details open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="space-y-3 rounded-lg border border-foreground/10 p-3">
         <summary className="cursor-pointer text-sm font-medium">더 적기 (기간·수치·하지 않은 것·쓰면 안 되는 표현·증빙·태그)</summary>
         <div className="mt-3 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -383,9 +286,11 @@ type Props = {
 };
 
 export function ItemForm({ kind, initial, tracks, relatedOptions = [], warnings = {}, save, onSaved, onCancel }: Props) {
-  const [values, setValues] = useState<Values>(() => (kind === "result" ? {} : factValues(kind, initial)));
+  // 처음 값은 한 번만 셈한다(학교·교육 과정·공백은 진행 중을 폼이 들지 않는다. 지워진 관련 항목은 비운다)
+  const [start] = useState(() => (kind === "result" ? { values: {}, ongoing: false } : factFormState(kind, initial, relatedOptions.map((o) => o.value))));
+  const [values, setValues] = useState<Values>(start.values);
   const [result, setResult] = useState<ResultValues>(() => resultValues(initial));
-  const [ongoing, setOngoing] = useState(initial?.period.isOngoing === true);
+  const [ongoing, setOngoing] = useState(start.ongoing);
   const [scopes, setScopes] = useState<Record<string, Scope>>(() =>
     Object.fromEntries(tracks.map((track) => [track.id, initial?.trackScopes?.[track.id] ?? ("use" as Scope)])),
   );
@@ -395,12 +300,11 @@ export function ItemForm({ kind, initial, tracks, relatedOptions = [], warnings 
 
   const set = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }));
   const setResultField = <K extends keyof ResultValues>(key: K, value: ResultValues[K]) => setResult((current) => ({ ...current, [key]: value }));
-  // 끝 월이 없는 경우: 재직·진행 중, 재학·휴학
-  const noEnd = ongoing || (kind === "education" && (values.status === "enrolled" || values.status === "leave"));
+  const noEnd = kind !== "result" && endLocked(kind, values, ongoing);
 
   function submit() {
     setMessage(null);
-    const raw = kind === "result" ? resultRaw(result) : factRaw(kind, values, ongoing, noEnd, initial);
+    const raw = kind === "result" ? resultRaw(result) : factRaw(kind, values, ongoing, initial);
     startTransition(async () => {
       const saved = await save(raw, scopes);
       if (!saved.ok) {

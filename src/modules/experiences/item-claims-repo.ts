@@ -74,6 +74,22 @@ export async function listItemClaims(db: Tx, userId: string, itemId: string): Pr
   return rows.map(toClaim);
 }
 
+// 사용자의 모든 항목 주장을 한 번에 읽어 항목별로 묶는다(항목 안 순서는 listItemClaims와 같다)
+export async function listItemClaimsByItem(db: Tx, userId: string): Promise<Map<string, Claim[]>> {
+  const rows = await db
+    .select()
+    .from(itemClaims)
+    .where(eq(itemClaims.userId, userId))
+    .orderBy(asc(itemClaims.itemId), asc(itemClaims.position), asc(itemClaims.createdAt));
+  const byItem = new Map<string, Claim[]>();
+  for (const row of rows) {
+    const list = byItem.get(row.itemId) ?? [];
+    list.push(toClaim(row));
+    byItem.set(row.itemId, list);
+  }
+  return byItem;
+}
+
 // 항목을 만들 때 주장을 넣는다. 처음부터 고쳐야 하는 것은 needs_fix로 시작한다. 항목이 사용자 것이 아니면 아무것도 넣지 않는다
 export async function insertItemClaims(tx: Tx, userId: string, itemId: string, claims: PreparedClaims, startPosition = 0): Promise<void> {
   if (claims.length === 0) return;

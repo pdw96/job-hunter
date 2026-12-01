@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@/db";
 import { requireUser } from "@/lib/session";
 import type { Claim } from "@/modules/experiences/claims";
-import { countOpenItemClaims, listItemClaims } from "@/modules/experiences/item-claims-repo";
+import { countOpenItemClaims, listItemClaimsByItem } from "@/modules/experiences/item-claims-repo";
 import { listItems } from "@/modules/experiences/items-repo";
 import { newRecordsOn } from "@/modules/experiences/switch";
 import { listTracks } from "@/modules/tracks/repo";
@@ -44,11 +44,14 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
     );
   }
 
-  const [items, openClaims, tracks] = await Promise.all([listItems(db, user.id), countOpenItemClaims(db, user.id), listTracks(db, user.id)]);
+  const [items, openClaims, allClaims, tracks] = await Promise.all([
+    listItems(db, user.id),
+    countOpenItemClaims(db, user.id),
+    listItemClaimsByItem(db, user.id),
+    listTracks(db, user.id),
+  ]);
   // 주장 패널은 닫지 않은 주장이 남은 항목에만 그린다
-  const claims: Record<string, Claim[]> = Object.fromEntries(
-    await Promise.all(Object.keys(openClaims).map(async (id) => [id, await listItemClaims(db, user.id, id)] as const)),
-  );
+  const claims: Record<string, Claim[]> = Object.fromEntries(Object.keys(openClaims).map((id) => [id, allClaims.get(id) ?? []]));
   const { sections, needsCheck } = buildSectionViews(items, openClaims, claims);
   const trackList = tracks.map((track) => ({ id: track.id, name: track.name }));
   const relatedOptions = items

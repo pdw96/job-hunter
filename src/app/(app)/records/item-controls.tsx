@@ -63,6 +63,7 @@ export function ConfirmArea({ view }: { view: ItemView }) {
     <div className="space-y-2">
       <ClaimsPanel
         experienceId={item.id}
+        fixHint="고치기에서 이 구절을 고쳐 저장하면 닫힙니다"
         claims={view.claims}
         actions={{
           answer: async (_owner, claimId, answer) => {
@@ -91,6 +92,23 @@ export function ConfirmArea({ view }: { view: ItemView }) {
           {message}
         </p>
       )}
+    </div>
+  );
+}
+
+// 고치는 동안 폼 위에 보이는 `고쳐야 할 것` 구절. 이 구절을 고쳐 저장하면 닫힌다
+export function FixQuotes({ view }: { view: ItemView }) {
+  const toFix = view.claims.filter((claim) => claim.status === "needs_fix");
+  if (toFix.length === 0) return null;
+  return (
+    <div className="space-y-1 rounded-lg border border-amber-600/40 px-3 py-2 text-sm">
+      <p className="font-medium">고쳐야 할 것 {toFix.length}개</p>
+      <ul className="space-y-0.5">
+        {toFix.map((claim) => (
+          <li key={claim.id}>“{claim.quote}”</li>
+        ))}
+      </ul>
+      <p className="text-xs text-foreground/60">아래 칸에서 이 구절을 실제에 맞게 고쳐 저장하면 닫힙니다</p>
     </div>
   );
 }

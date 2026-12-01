@@ -6,7 +6,7 @@ import { decideResultPhraseAction, judgeResultAction, saveItemAction, setResultR
 import type { ItemDetails } from "@/modules/experiences/item-input";
 import { RUBRIC_ITEM_LABELS, RUBRIC_ITEM_QUESTIONS, RUBRIC_ITEMS } from "@/modules/experiences/options";
 import { canClose, type ItemStatus } from "@/modules/experiences/verification";
-import { ConfirmArea, NeedsCheckBadge, ScopeChips, smallButton, useDeleteItem, useStartInterview } from "./item-controls";
+import { ConfirmArea, FixQuotes, NeedsCheckBadge, ScopeChips, smallButton, useDeleteItem, useStartInterview } from "./item-controls";
 import { ItemForm } from "./item-form";
 import type { ItemView } from "./item-view";
 import { MoveDialog } from "./move-dialog";
@@ -125,6 +125,7 @@ export function ResultLine({ view, tracks }: { view: ItemView; tracks: { id: str
 
   return (
     <li id={`item-${item.id}`} className="scroll-mt-20 space-y-1 text-sm">
+      {mode === "edit" && <FixQuotes view={view} />}
       {mode === "edit" ? (
         <ItemForm
           kind="result"

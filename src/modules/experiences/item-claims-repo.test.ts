@@ -10,6 +10,7 @@ import {
   hasOpenItemClaims,
   insertItemClaims,
   listItemClaims,
+  listItemClaimsByItem,
   syncItemClaimsAfterEdit,
 } from "./item-claims-repo";
 import type { ItemInputDetails, ItemPeriod } from "./item-input";
@@ -118,6 +119,18 @@ test("다른 사용자의 것은 읽히지 않고 답할 수도 없다", async (
   const claim = await byQuote(id, "30건");
   expect(await answerItemClaim(db, "u2", claim.id, "confirm")).toEqual({ ok: false, reason: "not_found" });
   expect((await byQuote(id, "30건")).status).toBe("pending");
+});
+
+test("한 번에 읽은 주장은 항목별로 묶이고, 다른 사용자의 것은 읽히지 않는다", async () => {
+  const { id: jobId } = await importJob();
+  const projectId = await importProject();
+  const otherJob = await importJob("u2");
+  const byItem = await listItemClaimsByItem(db, "u1");
+  expect([...byItem.keys()].sort()).toEqual([jobId, projectId].sort());
+  expect(byItem.get(jobId)).toEqual(await listItemClaims(db, "u1", jobId));
+  expect(byItem.get(projectId)).toEqual(await listItemClaims(db, "u1", projectId));
+  expect(byItem.has(otherJob.id)).toBe(false);
+  expect([...(await listItemClaimsByItem(db, "u2")).keys()]).toEqual([otherJob.id]);
 });
 
 test("경력 주장에 맞음 → confirmed, 모름 → needs_fix(수치 줄이 없다)", async () => {

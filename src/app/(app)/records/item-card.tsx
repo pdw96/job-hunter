@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { saveItemAction } from "@/modules/experiences/item-actions";
 import { canPlace, type ItemKind } from "@/modules/experiences/item-kinds";
-import { ConfirmArea, NeedsCheckBadge, ScopeChips, smallButton, useDeleteItem, useStartInterview } from "./item-controls";
+import { ConfirmArea, FixQuotes, NeedsCheckBadge, ScopeChips, smallButton, useDeleteItem, useStartInterview } from "./item-controls";
 import { ItemForm } from "./item-form";
 import { addButtons, type ItemView } from "./item-view";
 import { MoveDialog } from "./move-dialog";
@@ -44,6 +44,7 @@ export function ItemCard({ view, tracks, relatedOptions }: Props) {
 
   return (
     <li id={`item-${item.id}`} className={`scroll-mt-20 ${box}`}>
+      {mode === "edit" && <FixQuotes view={view} />}
       {mode === "edit" ? (
         <ItemForm
           kind={item.kind}
