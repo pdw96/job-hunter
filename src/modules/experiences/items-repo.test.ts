@@ -262,3 +262,16 @@ test("성과를 고치면 시스템 칸을 지키고 루브릭을 다시 둔다"
   await updateItem(db, "u1", id, { period: none, details: { ...resultDetails, actions: "바뀐 내용" } });
   expect((await getItem(db, "u1", id))?.contentVersion).toBe(1);
 });
+
+test("지운 뒤 새로 만들어도 순서가 겹치지 않는다", async () => {
+  const a = await job();
+  const [d1, d2, d3] = [await duty(a, "하나"), await duty(a, "둘"), await duty(a, "셋")];
+  await deleteItem(db, "u1", d1);
+  const d4 = await duty(a, "넷");
+  const kids = (await listItems(db, "u1")).filter((i) => i.parentId === a);
+  expect(kids.map((i) => [i.id, i.position])).toEqual([
+    [d2, 0],
+    [d3, 1],
+    [d4, 2],
+  ]);
+});

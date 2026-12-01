@@ -119,7 +119,7 @@ export async function createItem<K extends ItemKind>(
     if (!canPlace(input.kind, parentKind)) return { ok: false as const, reason: "bad_parent" as const };
 
     const siblings = await tx
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ next: sql<number>`coalesce(max(${items.position}), -1) + 1` })
       .from(items)
       .where(and(eq(items.userId, userId), input.parentId === null ? sql`${items.parentId} is null` : eq(items.parentId, input.parentId)));
     const source = input.source ?? "manual";
@@ -140,7 +140,7 @@ export async function createItem<K extends ItemKind>(
       userId,
       kind: input.kind,
       parentId: input.parentId,
-      position: siblings[0]?.n ?? 0,
+      position: Number(siblings[0]?.next ?? 0),
       startMonth: input.period.startMonth,
       endMonth: input.period.endMonth,
       isOngoing: input.period.isOngoing,
@@ -282,7 +282,9 @@ export async function deleteItem(db: Db, userId: string, id: string): Promise<{ 
   return db.transaction(async (tx) => {
     const descendants = await descendantIds(tx, userId, id);
     if (descendants === null) return { ok: false as const, reason: "not_found" as const };
+    const [row] = await tx.select({ parentId: items.parentId }).from(items).where(mine(userId, id)).limit(1);
     await tx.delete(items).where(mine(userId, id));
+    await renumber(tx, userId, (await siblingsOf(tx, userId, row?.parentId ?? null)).map((s) => s.id));
     return { ok: true as const, removed: descendants.length };
   });
 }
