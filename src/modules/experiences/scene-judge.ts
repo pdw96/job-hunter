@@ -14,7 +14,7 @@ import { activities, courses, education, jobs, projects, scenes } from "./schema
 // AI는 구체적인지만 판정하고 confirmedAt은 건드리지 않으며, 읽었을 때의 contentVersion 그대로일 때만 반영한다.
 
 // 기간은 코드가 판정하므로 AI에게 묻지 않는다
-const JUDGED_ITEMS = ["role", "level", "metrics", "evidence"] as const satisfies readonly RubricItem[];
+export const JUDGED_ITEMS = ["role", "level", "metrics", "evidence"] as const satisfies readonly RubricItem[];
 
 const HEAD_TABLES = { job: jobs, project: projects, activity: activities, education, course: courses } as const;
 
@@ -37,6 +37,25 @@ export function sceneJudgeRequest(scene: SceneInput, head: SceneHead): AiRequest
   };
 }
 
+// AI 부분: 장면 글과 머리를 보내 판정을 받는다. 옛 표(judgeScene)와 항목(item-judge)이 함께 쓴다
+export async function requestSceneJudgement(
+  db: Db,
+  ai: AiClient,
+  userId: string,
+  scene: SceneInput,
+  head: SceneHead,
+  now: Date = new Date(),
+): Promise<{ ok: true; judgement: Judgement } | { ok: false; reason: "over_limit" | AiFailure }> {
+  const result = await runAi(db, ai, userId, sceneJudgeRequest(scene, head), now);
+  return result.ok ? { ok: true, judgement: result.value } : { ok: false, reason: result.reason };
+}
+
+// 판정 한 항목을 저장할 모양. 미달일 때만 보완 방안을 남긴다
+export function judgedEntry(judgement: Judgement, item: (typeof JUDGED_ITEMS)[number]): { status: string; note: string | null } {
+  const { status, note } = judgement[item];
+  return { status, note: status === "unmet" && note.trim() !== "" ? note.trim() : null };
+}
+
 export async function judgeScene(
   db: Db,
   ai: AiClient,
@@ -49,15 +68,14 @@ export async function judgeScene(
   const head = await loadHead(db, userId, scene.head);
   if (!head) return { ok: false, reason: "not_found" };
 
-  const result = await runAi(db, ai, userId, sceneJudgeRequest(scene, head), now);
+  const result = await requestSceneJudgement(db, ai, userId, scene, head, now);
   if (!result.ok) return { ok: false, reason: result.reason };
-  const judgement: Judgement = result.value;
+  const judgement = result.judgement;
 
   // 항목마다 DB 안에서 바꾼다. 닫았거나 적용하지 않는 항목은 그대로 둔다(그사이 닫았을 수도 있다)
   let rubric = sql`${scenes.rubric}`;
   for (const item of JUDGED_ITEMS) {
-    const { status, note } = judgement[item];
-    const entry = JSON.stringify({ status, note: status === "unmet" && note.trim() !== "" ? note.trim() : null });
+    const entry = JSON.stringify(judgedEntry(judgement, item));
     rubric = sql`jsonb_set(${rubric}, ${`{${item}}`}::text[],
       case when ${scenes.rubric} -> ${item} ->> 'status' in ('closed', 'na')
         then ${scenes.rubric} -> ${item}

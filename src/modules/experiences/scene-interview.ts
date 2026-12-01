@@ -14,7 +14,7 @@ import { type SceneInput, validateScene } from "./record-input";
 import type { HeadRef } from "./record-options";
 import { loadHead, lockHead, type SceneHead } from "./scene-head";
 import { getScene, type Scene } from "./scenes-repo";
-import { type InterviewMessage, interviews, scenes } from "./schema";
+import { type InterviewMessage, interviews, scenes, type StoredRubric } from "./schema";
 
 // 장면 인터뷰. 머리(경력·프로젝트·활동)가 정해진 뒤에 그 안의 장면 하나를 묻는다.
 // 질문은 옛 인터뷰와 같은 시스템 프롬프트를 쓰고, 머리 정보는 대화 맨 앞의 배경 글로 준다.
@@ -76,21 +76,35 @@ export function describeHead(head: SceneHead): string {
   return lines.join("\n");
 }
 
-async function buildSceneContext(db: Db, userId: string, head: SceneHead, scene: Scene | null, trackId: string | null): Promise<string> {
+// 이미 있는 장면을 보완하는 인터뷰의 재료. 옛 장면(scenes)과 항목의 성과가 같은 모양으로 넘긴다
+export type ExistingScene = {
+  scene: SceneInput;
+  rubric: StoredRubric;
+  needsFixQuotes: string[]; // 지원자가 사실과 다르다고 표시한 구절
+};
+
+// 인터뷰 배경 글. 머리(SceneHead)와 보완 대상을 받아 만든다. 옛 표와 항목이 함께 쓴다
+export async function buildInterviewContext(
+  db: Db,
+  userId: string,
+  head: SceneHead,
+  existing: ExistingScene | null,
+  trackId: string | null,
+): Promise<string> {
   const parts = ["[인터뷰 배경]"];
   if (trackId) {
     const track = (await listTracks(db, userId)).find((item) => item.id === trackId);
     if (track) parts.push(`지원 직무: ${track.jobNames.join(", ")}`);
   }
   parts.push(`[장면이 속한 곳]\n${describeHead(head)}`);
-  if (scene) {
-    const unmet = RUBRIC_ITEMS.filter((item) => scene.rubric[item].status === "unmet").map(
-      (item) => `- ${RUBRIC_ITEM_LABELS[item]}: ${scene.rubric[item].note ?? "보완이 필요합니다"}`,
+  if (existing) {
+    const { scene, rubric } = existing;
+    const unmet = RUBRIC_ITEMS.filter((item) => rubric[item].status === "unmet").map(
+      (item) => `- ${RUBRIC_ITEM_LABELS[item]}: ${rubric[item].note ?? "보완이 필요합니다"}`,
     );
-    const toFix = (await listRecordClaims(db, userId, { kind: "scene", id: scene.id })).filter((claim) => claim.status === "needs_fix");
-    if (toFix.length > 0) {
+    if (existing.needsFixQuotes.length > 0) {
       parts.push(
-        `[지원자가 사실과 다르다고 표시한 구절]\n${toFix.map((claim) => `- ${claim.quote}`).join("\n")}\n이 구절들은 실제보다 부풀려졌거나 틀린 내용입니다. 실제로는 어땠는지(직접 한 범위, 실제 수치나 기간) 하나씩 물어봅니다. 지원자가 모른다고 하면 그 내용은 빼는 것으로 정리합니다.`,
+        `[지원자가 사실과 다르다고 표시한 구절]\n${existing.needsFixQuotes.map((quote) => `- ${quote}`).join("\n")}\n이 구절들은 실제보다 부풀려졌거나 틀린 내용입니다. 실제로는 어땠는지(직접 한 범위, 실제 수치나 기간) 하나씩 물어봅니다. 지원자가 모른다고 하면 그 내용은 빼는 것으로 정리합니다.`,
       );
     }
     parts.push(
@@ -103,6 +117,12 @@ async function buildSceneContext(db: Db, userId: string, head: SceneHead, scene:
   }
   parts.push("첫 질문을 해 주세요.");
   return parts.join("\n\n");
+}
+
+async function buildSceneContext(db: Db, userId: string, head: SceneHead, scene: Scene | null, trackId: string | null): Promise<string> {
+  if (!scene) return buildInterviewContext(db, userId, head, null, trackId);
+  const toFix = (await listRecordClaims(db, userId, { kind: "scene", id: scene.id })).filter((claim) => claim.status === "needs_fix");
+  return buildInterviewContext(db, userId, head, { scene, rubric: scene.rubric, needsFixQuotes: toFix.map((claim) => claim.quote) }, trackId);
 }
 
 // 인터뷰가 가리키는 머리와(보완이면) 장면. 머리가 지워졌으면 head가 null
@@ -176,7 +196,7 @@ export async function answerSceneInterview(
   return appendAnswer(db, ai, userId, interview, text, () => buildSceneContext(db, userId, head, scene, interview.trackId), now);
 }
 
-type DraftResult =
+export type DraftResult =
   | { ok: true; draft: SceneInput; warnings: SceneDraftWarnings }
   | { ok: false; reason: "over_limit" | AiFailure };
 
@@ -187,7 +207,7 @@ export async function requestSceneDraft(
   userId: string,
   messages: InterviewMessage[],
   head: SceneHead,
-  scene: Scene | null,
+  scene: SceneInput | null,
   now: Date = new Date(),
 ): Promise<DraftResult> {
   const answers = messages.filter((message) => message.role === "user").map((message) => message.text);

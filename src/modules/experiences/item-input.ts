@@ -1,4 +1,4 @@
-import { coursePeriod, educationPeriod } from "./scene-head";
+import { coursePeriod, educationPeriod } from "./head-labels";
 import { text } from "./input";
 import type { ItemKind } from "./item-kinds";
 import { RECORD_LIMITS } from "./record-options";
