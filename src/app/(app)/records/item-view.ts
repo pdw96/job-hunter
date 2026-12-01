@@ -74,6 +74,11 @@ export function moveIndexes(
   };
 }
 
+// 경력 바로 아래에 놓인 성과 한 줄에는 `담당 업무로 옮기기`를 권한다(성과는 담당 업무 아래에 두는 것이 기본)
+export function suggestDutyMove(item: { kind: ItemKind }, parentKind: ItemKind | null): boolean {
+  return item.kind === "result" && parentKind === "job";
+}
+
 // ---- 한 줄 요약 ----
 
 const dot = (month: string) => month.replace("-", ".");
@@ -162,6 +167,7 @@ export type ItemView = {
   descendants: number; // 함께 지워질 아래 항목 수
   openClaims: number; // 닫지 않은 주장 수
   claims: Claim[]; // 열린 주장이 있는 항목만 채운다
+  suggestDutyMove: boolean; // 경력 바로 아래의 성과 한 줄
   moveOptions: { value: string; label: string }[];
   up: number | null;
   down: number | null;
@@ -182,13 +188,13 @@ export function buildSectionViews(
   const roots = items.filter((item) => item.parentId === null).sort(byOrder);
   const needsCheck: { id: string; label: string }[] = [];
 
-  function toView(node: ItemNode, siblings: Item[], nested: boolean): ItemView {
+  function toView(node: ItemNode, siblings: Item[], nested: boolean, parentKind: ItemKind | null): ItemView {
     const { item } = node;
     const summary = itemSummary(item, nested);
     // 다른 항목 아래의 담당 업무·프로젝트는 제목에 이미 종류가 붙어 있다
     const label = nested && NESTED_PREFIX[item.kind] ? summary.title : `${ITEM_KIND_LABELS[item.kind]} · ${summary.title}`;
     if (!item.isConfirmed) needsCheck.push({ id: item.id, label });
-    const children = node.children.map((child) => toView(child, node.children.map((c) => c.item), true));
+    const children = node.children.map((child) => toView(child, node.children.map((c) => c.item), true, item.kind));
     const { up, down } = moveIndexes(siblings, item.id, !nested);
     return {
       item,
@@ -200,6 +206,7 @@ export function buildSectionViews(
       descendants: children.reduce((sum, child) => sum + 1 + child.descendants, 0),
       openClaims: openClaims[item.id] ?? 0,
       claims: claims[item.id] ?? [],
+      suggestDutyMove: suggestDutyMove(item, parentKind),
       moveOptions: placementOptions(items, item.id),
       up,
       down,
@@ -211,7 +218,7 @@ export function buildSectionViews(
     kind,
     label: ITEM_KIND_LABELS[kind],
     add: buttons.find((button) => button.kind === kind) as { kind: ItemKind; label: string },
-    items: tree[kind].map((node) => toView(node, roots, false)),
+    items: tree[kind].map((node) => toView(node, roots, false, null)),
   }));
   return { sections, needsCheck };
 }

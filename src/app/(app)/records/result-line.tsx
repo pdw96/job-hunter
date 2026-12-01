@@ -181,6 +181,11 @@ export function ResultLine({ view, tracks }: { view: ItemView; tracks: { id: str
             <button type="button" disabled={busy !== null} onClick={() => run("judge", () => judgeResultAction(item.id))} className={smallButton}>
               {busy === "judge" ? "점검 중…" : "점검 받기"}
             </button>
+            {view.suggestDutyMove && (
+              <button type="button" onClick={() => setMode("move")} className={smallButton}>
+                담당 업무로 옮기기
+              </button>
+            )}
             <button type="button" onClick={() => setMode(mode === "move" ? "view" : "move")} className={smallButton}>
               위치 바꾸기
             </button>

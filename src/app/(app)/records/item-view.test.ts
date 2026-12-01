@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addButtons, buildSectionViews, deleteMessage, itemSummary, moveIndexes, relatedLabel } from "./item-view";
+import { addButtons, buildSectionViews, deleteMessage, itemSummary, moveIndexes, relatedLabel, suggestDutyMove } from "./item-view";
 
 describe("addButtons", () => {
   test("섹션 맨 아래 추가 단추는 섹션마다 하나", () => {
@@ -157,5 +157,23 @@ describe("buildSectionViews", () => {
     const { sections } = buildSectionViews(items, {}, {});
     const duty = sections[0].items[0].children[0];
     expect(duty.moveOptions.map((o) => o.value)).toEqual(["j1"]);
+  });
+
+  test("경력 바로 아래 성과만 suggestDutyMove가 켜진다", () => {
+    const direct = [...items, row("r2", "result", "j1", 1, { title: "경력 아래 성과" })];
+    const job = buildSectionViews(direct, {}, {}).sections[0].items[0];
+    expect(job.children.map((c) => [c.item.id, c.suggestDutyMove])).toEqual([["d1", false], ["r2", true]]);
+    expect(job.children[0].children[0].suggestDutyMove).toBe(false);
+  });
+});
+
+describe("suggestDutyMove", () => {
+  test("경력 바로 아래의 성과에만 권한다", () => {
+    expect(suggestDutyMove({ kind: "result" }, "job")).toBe(true);
+    expect(suggestDutyMove({ kind: "result" }, "duty")).toBe(false);
+    expect(suggestDutyMove({ kind: "result" }, "education")).toBe(false);
+    expect(suggestDutyMove({ kind: "result" }, "project")).toBe(false);
+    expect(suggestDutyMove({ kind: "duty" }, "job")).toBe(false);
+    expect(suggestDutyMove({ kind: "result" }, null)).toBe(false);
   });
 });
