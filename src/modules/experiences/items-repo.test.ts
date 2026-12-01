@@ -299,3 +299,38 @@ test("지운 뒤 새로 만들어도 순서가 겹치지 않는다", async () =>
     [d4, 2],
   ]);
 });
+
+const claimsOf = (itemId: string) => db.select().from(itemClaims).where(eq(itemClaims.itemId, itemId));
+
+test("가져온 경력의 주장이 인용한 담당 업무를 지우면 주장이 사라지고 경력을 확인할 수 있다", async () => {
+  const id = await job("u1", "import");
+  const d = await duty(id, "신규 고객 73명 응대", "u1", "import");
+  await db.delete(itemClaims).where(eq(itemClaims.itemId, id));
+  await db.insert(itemClaims).values({ id: "c-del", userId: "u1", itemId: id, kind: "metric", quote: "신규 고객 73명 응대", origin: "code", status: "pending" });
+  expect(await deleteItem(db, "u1", d)).toEqual({ ok: true, removed: 0 });
+  expect(await claimsOf(id)).toEqual([]);
+  expect(await confirmItem(db, "u1", id)).toEqual({ ok: true });
+});
+
+test("가져온 경력에 숫자가 든 담당 업무를 만들면 새 주장이 생기고 미확인이다", async () => {
+  const id = await job("u1", "import");
+  await confirmItem(db, "u1", id);
+  expect(await claimsOf(id)).toEqual([]);
+  await duty(id, "월 200건 처리", "u1", "import");
+  const claims = await claimsOf(id);
+  expect(claims.map((c) => [c.kind, c.status])).toEqual([["metric", "pending"]]);
+  expect((await getItem(db, "u1", id))?.isConfirmed).toBe(false);
+});
+
+test("담당 업무를 가져온 경력 사이에서 옮기면 두 경력의 주장이 다시 맞춰진다", async () => {
+  const a = await job("u1", "import");
+  const b = await job("u1", "import");
+  const d = await duty(a, "월 200건 처리", "u1", "import");
+  expect((await claimsOf(a)).length).toBe(1);
+  expect(await claimsOf(b)).toEqual([]);
+  expect(await moveItem(db, "u1", d, { parentId: b, index: 0 })).toEqual({ ok: true });
+  expect(await claimsOf(a)).toEqual([]);
+  expect((await claimsOf(b)).map((c) => c.quote)).toEqual(["월 200건 처리"]);
+  expect(await confirmItem(db, "u1", a)).toEqual({ ok: true });
+  expect(await confirmItem(db, "u1", b)).toEqual({ ok: false, reason: "open_claims" });
+});

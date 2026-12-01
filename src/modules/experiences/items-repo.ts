@@ -66,6 +66,15 @@ async function loadParent(tx: Tx, userId: string, parentId: string): Promise<Row
   return row ?? null;
 }
 
+// 담당 업무가 바뀌면 경력의 대상 글이 바뀐다. 경력의 주장을 맞추고, 열린 주장이 남아 있으면 미확인으로 둔다
+async function resyncJobClaims(tx: Tx, userId: string, jobId: string | null) {
+  if (jobId === null) return;
+  const [parent] = await tx.select().from(items).where(mine(userId, jobId)).limit(1);
+  if (parent?.kind !== "job") return;
+  await syncItemClaimsAfterEdit(tx, parent.id, await subjectOfRow(tx, parent));
+  if (await hasOpenItemClaims(tx, parent.id)) await tx.update(items).set({ confirmedAt: null }).where(mine(userId, parent.id));
+}
+
 export async function listItems(db: Db, userId: string): Promise<Item[]> {
   const rows = await db.select().from(items).where(eq(items.userId, userId)).orderBy(asc(items.position), asc(items.createdAt));
   return rows.map(toItem);
@@ -138,6 +147,7 @@ export async function createItem<K extends ItemKind>(
       source,
       trackScopes: input.trackScopes ?? {},
     });
+    if (input.kind === "duty") await resyncJobClaims(tx, userId, input.parentId);
     return { ok: true as const, id };
   });
 }
@@ -195,13 +205,7 @@ export async function updateItem(
     await tx.update(items).set({ confirmedAt: blocked ? null : new Date(), updatedAt: new Date() }).where(mine(userId, id));
 
     // 담당 업무 이름이 바뀌면 경력의 대상 글이 바뀐다
-    if (current.kind === "duty" && current.parentId) {
-      const [parent] = await tx.select().from(items).where(mine(userId, current.parentId)).limit(1);
-      if (parent?.kind === "job") {
-        await syncItemClaimsAfterEdit(tx, parent.id, await subjectOfRow(tx, parent));
-        if (await hasOpenItemClaims(tx, parent.id)) await tx.update(items).set({ confirmedAt: null }).where(mine(userId, parent.id));
-      }
-    }
+    if (current.kind === "duty") await resyncJobClaims(tx, userId, current.parentId);
     return { ok: true as const };
   });
 }
@@ -251,6 +255,10 @@ export async function moveItem(
     if (oldParentId !== to.parentId) {
       await renumber(tx, userId, (await siblingsOf(tx, userId, oldParentId)).map((row) => row.id));
     }
+    if (current.kind === "duty" && oldParentId !== to.parentId) {
+      await resyncJobClaims(tx, userId, oldParentId);
+      await resyncJobClaims(tx, userId, to.parentId);
+    }
     return { ok: true as const };
   });
 }
@@ -277,9 +285,10 @@ export async function deleteItem(db: Db, userId: string, id: string): Promise<{ 
   return db.transaction(async (tx) => {
     const descendants = await descendantIds(tx, userId, id);
     if (descendants === null) return { ok: false as const, reason: "not_found" as const };
-    const [row] = await tx.select({ parentId: items.parentId }).from(items).where(mine(userId, id)).limit(1);
+    const [row] = await tx.select({ parentId: items.parentId, kind: items.kind }).from(items).where(mine(userId, id)).limit(1);
     await tx.delete(items).where(mine(userId, id));
     await renumber(tx, userId, (await siblingsOf(tx, userId, row?.parentId ?? null)).map((s) => s.id));
+    if (row?.kind === "duty") await resyncJobClaims(tx, userId, row.parentId);
     return { ok: true as const, removed: descendants.length };
   });
 }
