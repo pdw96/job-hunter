@@ -156,7 +156,7 @@ describe("buildSectionViews", () => {
   test("위치 바꾸기 후보에는 자기와 자손이 없다", () => {
     const { sections } = buildSectionViews(items, {}, {});
     const duty = sections[0].items[0].children[0];
-    expect(duty.moveOptions.map((o) => o.value)).toEqual(["j1"]);
+    expect(duty.moveOptions.groups.flatMap((g) => g.options).map((o) => o.value)).toEqual(["j1"]);
   });
 
   test("경력 바로 아래 성과만 suggestDutyMove가 켜진다", () => {
