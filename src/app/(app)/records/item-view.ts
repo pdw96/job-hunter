@@ -1,7 +1,7 @@
 import type { Claim } from "@/modules/experiences/claims";
 import type { ItemDetails } from "@/modules/experiences/item-input";
 import { ITEM_KIND_LABELS, type ItemKind, SECTION_KINDS } from "@/modules/experiences/item-kinds";
-import { buildItemTree, type ItemNode, placementOptions } from "@/modules/experiences/item-tree";
+import { buildItemTree, type ItemNode, placementGroups } from "@/modules/experiences/item-tree";
 import type { Item } from "@/modules/experiences/items-repo";
 import {
   DEGREE_LABELS,
@@ -168,7 +168,7 @@ export type ItemView = {
   openClaims: number; // 닫지 않은 주장 수
   claims: Claim[]; // 열린 주장이 있는 항목만 채운다
   suggestDutyMove: boolean; // 경력 바로 아래의 성과 한 줄
-  moveOptions: { value: string; label: string }[];
+  moveOptions: ReturnType<typeof placementGroups>;
   up: number | null;
   down: number | null;
 };
@@ -207,7 +207,7 @@ export function buildSectionViews(
       openClaims: openClaims[item.id] ?? 0,
       claims: claims[item.id] ?? [],
       suggestDutyMove: suggestDutyMove(item, parentKind),
-      moveOptions: placementOptions(items, item.id),
+      moveOptions: placementGroups(items, item.id),
       up,
       down,
     };

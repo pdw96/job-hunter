@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ItemDetails } from "./item-input";
 import { ITEM_KINDS, type ItemKind } from "./item-kinds";
 import type { Item } from "./items-repo";
-import { ancestorsOf, buildItemTree, effectiveScope, itemName, nearestHead, orgLabel, placementOptions } from "./item-tree";
+import { ancestorsOf, buildItemTree, effectiveScope, itemName, nearestHead, orgLabel, placementGroups, placementOptions } from "./item-tree";
 import type { Scope } from "./options";
 
 let seq = 0;
@@ -141,5 +141,43 @@ describe("placementOptions", () => {
       { value: "j", label: "경력 · ○○전자" },
       { value: "d", label: "담당 업무 · 재고 관리" },
     ]);
+  });
+});
+
+describe("placementGroups", () => {
+  const labels = (options: { label: string }[]) => options.map((o) => o.label);
+
+  it("위치 후보를 섹션별로 묶고 아래 항목을 들여쓴다", () => {
+    const a = make("job", { company: "A" }, { id: "A" });
+    const d1 = make("duty", { name: "D1" }, { id: "D1", parentId: "A" });
+    const d2 = make("duty", { name: "D2" }, { id: "D2", parentId: "A" });
+    const p = make("project", { name: "P" }, { id: "P", parentId: "A" });
+    const c = make("course", { name: "C" }, { id: "C" });
+    const q = make("project", { name: "Q" }, { id: "Q" });
+    const r = make("result", { title: "R" }, { id: "R", parentId: "D1" });
+    const result = placementGroups([a, d1, d2, p, c, q, r], "R");
+    expect(result.groups.map((g) => g.label)).toEqual(["경력", "교육", "개인 프로젝트"]);
+    expect(labels(result.groups[0].options)).toEqual(["A", "└ 담당 업무 · D1", "└ 담당 업무 · D2", "└ 프로젝트 · P"]);
+    expect(result.current.label).toBe("지금 자리: 담당 업무 · D1");
+    expect(result.current.value).toBe("D1");
+    expect(result.top).toBeNull();
+  });
+
+  it("긴 이름은 32자에서 자른다", () => {
+    const longName = "가".repeat(40);
+    const a = make("job", { company: longName }, { id: "A" });
+    const r = make("result", { title: "R" }, { id: "R", parentId: "A" });
+    const result = placementGroups([a, r], "R");
+    expect(result.groups[0].options[0].label).toBe(`${"가".repeat(31)}…`);
+    expect(result.current.label).toBe([..."지금 자리: 경력 · " + longName].slice(0, 31).join("") + "…");
+  });
+
+  it("맨 위에 놓을 수 있으면 top이 있다", () => {
+    const q = make("project", { name: "Q" }, { id: "Q" });
+    const a = make("job", { company: "A" }, { id: "A" });
+    const result = placementGroups([q, a], "Q");
+    expect(result.top).toEqual({ value: "", label: "맨 위" });
+    expect(result.current).toEqual({ value: "", label: "지금 자리: 맨 위" });
+    expect(result.groups.map((g) => g.label)).toEqual(["경력"]);
   });
 });

@@ -128,3 +128,73 @@ export function placementOptions(items: Item[], id: string): { value: string; la
   for (const parent of candidates) options.push({ value: parent.id, label: `${ITEM_KIND_LABELS[parent.kind]} · ${itemName(parent)}` });
   return options;
 }
+
+// ---- 위치 바꾸기 목록(섹션별 묶음) ----
+
+type Choice = { value: string; label: string };
+
+const LABEL_MAX = 32;
+const clip = (text: string) => {
+  const chars = [...text];
+  return chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join("")}…` : text;
+};
+
+// 다른 항목 아래의 프로젝트는 `개인 프로젝트`가 아니라 `프로젝트`(화면의 제목과 같은 규칙)
+const placeLabel = (item: Item) => (item.kind === "project" && item.parentId !== null ? "프로젝트" : ITEM_KIND_LABELS[item.kind]);
+
+// 후보는 placementOptions와 같다. 후보를 맨 위 조상의 섹션으로 묶고, 묶음 안은 나무 순서로 들여쓴다
+export function placementGroups(
+  items: Item[],
+  id: string,
+): { current: Choice; top: { value: ""; label: "맨 위" } | null; groups: { label: string; options: Choice[] }[] } {
+  const none = { current: { value: "", label: "지금 자리: 맨 위" }, top: null, groups: [] };
+  const moving = items.find((item) => item.id === id);
+  if (!moving) return none;
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const excluded = new Set<string>([id]);
+  for (const item of items) if (ancestorsOf(byId, item.id).some((a) => a.id === id)) excluded.add(item.id);
+  const isCandidate = (item: Item) => !excluded.has(item.id) && canPlace(moving.kind, item.kind);
+
+  const parent = moving.parentId === null ? undefined : byId.get(moving.parentId);
+  const current: Choice = parent
+    ? { value: parent.id, label: clip(`지금 자리: ${placeLabel(parent)} · ${itemName(parent)}`) }
+    : { value: "", label: "지금 자리: 맨 위" };
+
+  const children = new Map<string, Item[]>();
+  const roots: Item[] = [];
+  for (const item of [...items].sort(byOrder)) {
+    const holder = item.parentId === null ? undefined : byId.get(item.parentId);
+    if (holder) children.set(holder.id, [...(children.get(holder.id) ?? []), item]);
+    else roots.push(item);
+  }
+
+  const byKind = new Map<ItemKind, Choice[]>();
+  const visited = new Set<string>();
+  function walk(item: Item, depth: number, kind: ItemKind, out: Choice[]) {
+    if (visited.has(item.id)) return;
+    visited.add(item.id);
+    let next = depth;
+    if (isCandidate(item)) {
+      const label =
+        depth > 0
+          ? `${"　".repeat(depth - 1)}└ ${placeLabel(item)} · ${itemName(item)}`
+          : item.parentId === null
+            ? itemName(item)
+            : `${placeLabel(item)} · ${itemName(item)}`;
+      out.push({ value: item.id, label: clip(label) });
+      next = depth + 1;
+    }
+    for (const child of children.get(item.id) ?? []) walk(child, next, kind, out);
+  }
+  const kinds: ItemKind[] = [...SECTION_KINDS];
+  for (const root of roots) {
+    if (!kinds.includes(root.kind)) kinds.push(root.kind);
+    const out = byKind.get(root.kind) ?? [];
+    walk(root, 0, root.kind, out);
+    byKind.set(root.kind, out);
+  }
+  const groups = kinds
+    .map((kind) => ({ label: ITEM_KIND_LABELS[kind], options: byKind.get(kind) ?? [] }))
+    .filter((group) => group.options.length > 0);
+  return { current, top: canPlace(moving.kind, null) ? { value: "", label: "맨 위" } : null, groups };
+}
