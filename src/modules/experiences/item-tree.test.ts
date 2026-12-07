@@ -156,11 +156,22 @@ describe("placementGroups", () => {
     const q = make("project", { name: "Q" }, { id: "Q" });
     const r = make("result", { title: "R" }, { id: "R", parentId: "D1" });
     const result = placementGroups([a, d1, d2, p, c, q, r], "R");
-    expect(result.groups.map((g) => g.label)).toEqual(["경력", "교육", "개인 프로젝트"]);
+    expect(result.groups.map((g) => g.label)).toEqual(["경력", "경험·활동·교육"]);
     expect(labels(result.groups[0].options)).toEqual(["A", "└ 담당 업무 · D1", "└ 담당 업무 · D2", "└ 프로젝트 · P"]);
     expect(result.current.label).toBe("지금 자리: 담당 업무 · D1");
     expect(result.current.value).toBe("D1");
     expect(result.top).toBeNull();
+  });
+
+  it("개인 프로젝트를 옮길 때 경험·활동·교육 묶음 안에 교육·활동 후보가 종류 이름과 함께", () => {
+    const c = make("course", { name: "C" }, { id: "C", position: 1 });
+    const act = make("activity", { name: "동아리" }, { id: "ACT", position: 2 });
+    const q = make("project", { name: "Q" }, { id: "Q", position: 3 });
+    const a = make("job", { company: "A" }, { id: "A", position: 0 });
+    const result = placementGroups([a, c, act, q], "Q");
+    expect(result.groups.map((g) => g.label)).toEqual(["경력", "경험·활동·교육"]);
+    expect(labels(result.groups[0].options)).toEqual(["A"]);
+    expect(labels(result.groups[1].options)).toEqual(["교육 · C", "대외활동 · 동아리"]);
   });
 
   it("긴 이름은 32자에서 자른다", () => {

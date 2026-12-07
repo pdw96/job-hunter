@@ -66,6 +66,7 @@ export function ItemCard({ view, tracks, relatedOptions }: Props) {
               onClick={() => setMode("edit")}
               className={`min-w-0 flex-1 break-words text-left hover:underline ${view.nested ? "text-sm font-semibold" : "font-semibold"}`}
             >
+              {view.kindLabel && <span className="mr-1.5 text-xs font-normal text-foreground/60">{view.kindLabel} ·</span>}
               {view.title}
             </button>
             {!item.isConfirmed && <NeedsCheckBadge />}

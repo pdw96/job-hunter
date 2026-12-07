@@ -14,7 +14,7 @@ import { SectionNav } from "./section-nav";
 import { SideSummary } from "./side-summary";
 
 // 옛 탭 주소(?tab=school 등)는 이력 탭의 그 섹션 자리로 보낸다
-const OLD_TABS: Record<string, string> = { school: "education", job: "job", credential: "license" };
+const OLD_TABS: Record<string, string> = { school: "education", job: "job", credential: "credential" };
 
 export default async function RecordsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   if (!newRecordsOn()) notFound();
@@ -58,7 +58,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
     .filter((item) => RELATED_KINDS.includes(item.kind))
     .map((item) => ({ value: item.id, label: `${RELATED_NOUNS[item.kind]} · ${itemSummary(item).title}` }));
   const summary = (
-    <SideSummary counts={sections.map((section) => ({ kind: section.kind, label: section.label, count: section.items.length }))} needsCheck={needsCheck} />
+    <SideSummary counts={sections.map((section) => ({ id: section.id, label: section.label, count: section.items.length }))} needsCheck={needsCheck} />
   );
 
   return (
@@ -71,7 +71,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
         <div className="space-y-10 pt-6 xl:pt-0">
           <div className="xl:hidden">{summary}</div>
           {sections.map((section) => (
-            <section key={section.kind} id={`sec-${section.kind}`} className="scroll-mt-16 space-y-3 xl:scroll-mt-8">
+            <section key={section.id} id={`sec-${section.id}`} className="scroll-mt-16 space-y-3 xl:scroll-mt-8">
               <h2 className="text-lg font-semibold">{section.label}</h2>
               {section.items.length > 0 && (
                 <ul className="space-y-4">
@@ -80,7 +80,11 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
                   ))}
                 </ul>
               )}
-              <SectionAdd kind={section.add.kind} label={section.add.label} tracks={trackList} relatedOptions={relatedOptions} />
+              <div className="space-y-2">
+                {section.add.map((add) => (
+                  <SectionAdd key={add.kind} kind={add.kind} label={add.label} tracks={trackList} relatedOptions={relatedOptions} />
+                ))}
+              </div>
             </section>
           ))}
         </div>

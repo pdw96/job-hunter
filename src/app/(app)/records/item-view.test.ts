@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { SECTION_GROUPS } from "@/modules/experiences/item-kinds";
 import { addButtons, buildSectionViews, deleteMessage, itemSummary, moveIndexes, relatedLabel, suggestDutyMove } from "./item-view";
 
 describe("addButtons", () => {
@@ -13,6 +14,15 @@ describe("addButtons", () => {
       { kind: "language", label: "+ 어학 추가" },
       { kind: "award", label: "+ 수상 추가" },
       { kind: "gap", label: "+ 공백 추가" },
+    ]);
+  });
+
+  test("섹션(묶음) 끝의 추가 단추는 묶음의 add 목록 그대로", () => {
+    expect(SECTION_GROUPS.map((group) => group.add.map((add) => add.label))).toEqual([
+      ["+ 경력 추가"],
+      ["+ 학교 추가"],
+      ["+ 교육 과정 추가", "+ 활동 추가", "+ 프로젝트 추가", "+ 공백 추가"],
+      ["+ 자격증 추가", "+ 어학 추가", "+ 수상 추가"],
     ]);
   });
 
@@ -77,6 +87,19 @@ describe("moveIndexes", () => {
     expect(moveIndexes(children, "p1", false)).toEqual({ up: 0, down: 2 });
   });
 
+  test("맨 위 위로·아래로는 같은 묶음 안에서", () => {
+    // 교육 과정(c1) 아래 position의 공백(g1)과 자리를 바꾼다. 다른 묶음(j1·e1)은 건너뛴다
+    const mixed = [
+      { id: "j1", kind: "job" as const },
+      { id: "c1", kind: "course" as const },
+      { id: "e1", kind: "education" as const },
+      { id: "g1", kind: "gap" as const },
+      { id: "l1", kind: "license" as const },
+    ];
+    expect(moveIndexes(mixed, "c1", true)).toEqual({ up: null, down: 3 });
+    expect(moveIndexes(mixed, "g1", true)).toEqual({ up: 1, down: null });
+  });
+
   test("형제 목록에 없으면 움직이지 않는다", () => {
     expect(moveIndexes(top, "x", true)).toEqual({ up: null, down: null });
   });
@@ -119,7 +142,7 @@ describe("itemSummary·relatedLabel", () => {
 
 describe("buildSectionViews", () => {
   const at = (n: number) => new Date(2026, 0, n);
-  const row = (id: string, kind: "job" | "duty" | "result" | "education", parentId: string | null, position: number, details: object, isConfirmed = true) => ({
+  const row = (id: string, kind: "job" | "duty" | "result" | "education" | "course" | "gap" | "activity" | "license", parentId: string | null, position: number, details: object, isConfirmed = true) => ({
     id,
     kind,
     parentId,
@@ -143,14 +166,48 @@ describe("buildSectionViews", () => {
 
   test("섹션 순서대로, 자식은 카드 아래에 들여 쓴다", () => {
     const { sections, needsCheck } = buildSectionViews(items, { r1: 2 }, {});
-    expect(sections.map((s) => s.kind)).toEqual(["job", "education", "course", "activity", "project", "license", "language", "award", "gap"]);
+    expect(sections.map((s) => s.id)).toEqual(["job", "education", "experience", "credential"]);
+    expect(sections.map((s) => s.label)).toEqual(["경력", "학력", "경험·활동·교육", "자격·어학·수상"]);
     const job = sections[0].items[0];
     expect(job.title).toBe("가나전자");
     expect(job.descendants).toBe(2);
     expect(job.children[0].title).toBe("담당 업무 · 재고 관리");
     expect(job.children[0].children[0].openClaims).toBe(2);
-    expect(sections[0].add).toEqual({ kind: "job", label: "+ 경력 추가" });
+    expect(sections[0].add).toEqual([{ kind: "job", label: "+ 경력 추가" }]);
     expect(needsCheck).toEqual([{ id: "r1", label: "성과 한 줄 · 재고 오차를 줄임" }]);
+  });
+
+  const mixedItems = [
+    ...items,
+    row("g1", "gap", null, 5, { note: null }),
+    row("c1", "course", null, 3, { name: "데이터 분석 과정", institution: null, hours: null, learned: null }),
+    row("a1", "activity", null, 4, { name: "동아리", organization: null, role: null }),
+    row("l1", "license", null, 6, { name: "정보처리기사", issuer: null, score: null }),
+  ];
+
+  test("경험·활동·교육 묶음에 교육·활동·프로젝트·공백이 position 순서로 섞인다", () => {
+    const { sections } = buildSectionViews(mixedItems, {}, {});
+    expect(sections[2].items.map((view) => view.item.id)).toEqual(["c1", "a1", "g1"]);
+    expect(sections[3].items.map((view) => view.item.id)).toEqual(["l1"]);
+  });
+
+  test("섞이는 묶음의 카드 제목 앞에 종류 이름", () => {
+    const { sections } = buildSectionViews(mixedItems, {}, {});
+    expect(sections[2].items.map((view) => view.kindLabel)).toEqual(["교육", "대외활동", null]);
+    expect(sections[3].items[0].kindLabel).toBe("자격");
+    // 한 종류뿐인 묶음은 붙이지 않는다
+    expect(sections[0].items[0].kindLabel).toBeNull();
+    expect(sections[1].items[0].kindLabel).toBeNull();
+  });
+
+  test("이름 없는 공백은 `공백`으로 한 번만 보인다", () => {
+    const gaps = [row("g1", "gap", null, 0, { note: null }, false), row("g2", "gap", null, 1, { note: "자격 공부" })];
+    const { sections, needsCheck } = buildSectionViews(gaps, {}, {});
+    const [bare, noted] = sections[2].items;
+    expect([bare.title, bare.kindLabel, bare.meta]).toEqual(["공백", null, ["기간 없음"]]);
+    expect([noted.title, noted.kindLabel]).toEqual(["자격 공부", "공백"]);
+    expect(needsCheck).toEqual([{ id: "g1", label: "공백" }]);
+    expect(bare.moveOptions.groups).toEqual([]);
   });
 
   test("위치 바꾸기 후보에는 자기와 자손이 없다", () => {
