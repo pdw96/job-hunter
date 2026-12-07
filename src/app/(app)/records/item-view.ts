@@ -1,6 +1,6 @@
 import type { Claim } from "@/modules/experiences/claims";
 import type { ItemDetails } from "@/modules/experiences/item-input";
-import { ITEM_KIND_LABELS, type ItemKind, SECTION_GROUPS, SECTION_KINDS, type SectionGroupId, sectionGroupOf } from "@/modules/experiences/item-kinds";
+import { ITEM_KIND_LABELS, isMixedKind, type ItemKind, SECTION_GROUPS, SECTION_KINDS, type SectionGroupId, sectionGroupOf } from "@/modules/experiences/item-kinds";
 import { buildItemTree, type ItemNode, placementGroups } from "@/modules/experiences/item-tree";
 import type { Item } from "@/modules/experiences/items-repo";
 import {
@@ -133,7 +133,7 @@ export function itemSummary(item: Item, nested = false): { title: string; meta: 
     }
     case "gap": {
       const d = item.details as ItemDetails["gap"];
-      return { title: d.note ?? "공백 기간", meta: compact([period ?? "기간 없음"]) };
+      return { title: d.note ?? ITEM_KIND_LABELS.gap, meta: compact([period ?? "기간 없음"]) };
     }
   }
 }
@@ -180,17 +180,18 @@ export function buildSectionViews(
   const byId = new Map(items.map((item) => [item.id, item]));
   const roots = items.filter((item) => item.parentId === null).sort(byOrder);
   const needsCheck: { id: string; label: string }[] = [];
-  const mixedKinds = new Set(SECTION_GROUPS.filter((group) => group.kinds.length > 1).flatMap((group) => group.kinds));
 
   function toView(node: ItemNode, siblings: Item[], nested: boolean, parentKind: ItemKind | null): ItemView {
     const { item } = node;
     const summary = itemSummary(item, nested);
     // 다른 항목 아래의 담당 업무·프로젝트는 제목에 이미 종류가 붙어 있다
-    const label = nested && NESTED_PREFIX[item.kind] ? summary.title : `${ITEM_KIND_LABELS[item.kind]} · ${summary.title}`;
+    // 제목이 종류 이름 그대로(이름 없는 공백)이면 한 번만
+    const label = (nested && NESTED_PREFIX[item.kind]) || summary.title === ITEM_KIND_LABELS[item.kind] ? summary.title : `${ITEM_KIND_LABELS[item.kind]} · ${summary.title}`;
     if (!item.isConfirmed) needsCheck.push({ id: item.id, label });
     const children = node.children.map((child) => toView(child, node.children.map((c) => c.item), true, item.kind));
     const { up, down } = moveIndexes(siblings, item.id, !nested);
-    const kindLabel = !nested && mixedKinds.has(item.kind) ? ITEM_KIND_LABELS[item.kind] : null;
+    // 제목이 이미 종류 이름이면(이름 없는 공백) 앞에 또 붙이지 않는다
+    const kindLabel = !nested && isMixedKind(item.kind) && summary.title !== ITEM_KIND_LABELS[item.kind] ? ITEM_KIND_LABELS[item.kind] : null;
     return {
       item,
       nested,

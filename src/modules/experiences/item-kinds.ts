@@ -73,3 +73,6 @@ export const SECTION_GROUPS: readonly {
 
 // 맨 위에 올 수 없는 종류(담당 업무·성과 한 줄)는 null
 export const sectionGroupOf = (kind: ItemKind): SectionGroupId | null => SECTION_GROUPS.find((group) => group.kinds.includes(kind))?.id ?? null;
+
+// 여러 종류가 섞이는 묶음에 속한 종류(카드 제목·목록에 종류 이름을 붙인다)
+export const isMixedKind = (kind: ItemKind): boolean => (SECTION_GROUPS.find((group) => group.kinds.includes(kind))?.kinds.length ?? 0) > 1;

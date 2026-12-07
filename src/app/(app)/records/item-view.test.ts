@@ -193,11 +193,21 @@ describe("buildSectionViews", () => {
 
   test("섞이는 묶음의 카드 제목 앞에 종류 이름", () => {
     const { sections } = buildSectionViews(mixedItems, {}, {});
-    expect(sections[2].items.map((view) => view.kindLabel)).toEqual(["교육", "대외활동", "공백"]);
+    expect(sections[2].items.map((view) => view.kindLabel)).toEqual(["교육", "대외활동", null]);
     expect(sections[3].items[0].kindLabel).toBe("자격");
     // 한 종류뿐인 묶음은 붙이지 않는다
     expect(sections[0].items[0].kindLabel).toBeNull();
     expect(sections[1].items[0].kindLabel).toBeNull();
+  });
+
+  test("이름 없는 공백은 `공백`으로 한 번만 보인다", () => {
+    const gaps = [row("g1", "gap", null, 0, { note: null }, false), row("g2", "gap", null, 1, { note: "자격 공부" })];
+    const { sections, needsCheck } = buildSectionViews(gaps, {}, {});
+    const [bare, noted] = sections[2].items;
+    expect([bare.title, bare.kindLabel, bare.meta]).toEqual(["공백", null, ["기간 없음"]]);
+    expect([noted.title, noted.kindLabel]).toEqual(["자격 공부", "공백"]);
+    expect(needsCheck).toEqual([{ id: "g1", label: "공백" }]);
+    expect(bare.moveOptions.groups).toEqual([]);
   });
 
   test("위치 바꾸기 후보에는 자기와 자손이 없다", () => {

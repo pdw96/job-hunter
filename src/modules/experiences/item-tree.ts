@@ -1,4 +1,4 @@
-import { ITEM_KIND_LABELS, ITEM_KINDS, canPlace, SECTION_GROUPS, SECTION_KINDS, type ItemKind } from "./item-kinds";
+import { ITEM_KIND_LABELS, ITEM_KINDS, canPlace, isMixedKind, SECTION_GROUPS, SECTION_KINDS, type ItemKind } from "./item-kinds";
 import type { Item } from "./items-repo";
 import type { Scope } from "./options";
 import { narrowerScope } from "./scene-rules";
@@ -169,7 +169,6 @@ export function placementGroups(
   }
 
   // 묶음 이름(없는 종류는 자기 종류 이름)으로 모은다. 여러 종류가 섞이는 묶음의 맨 위 항목은 `종류 · 이름`
-  const mixedKinds = new Set(SECTION_GROUPS.filter((group) => group.kinds.length > 1).flatMap((group) => group.kinds));
   const groupLabel = (kind: ItemKind) => SECTION_GROUPS.find((group) => group.kinds.includes(kind))?.label ?? ITEM_KIND_LABELS[kind];
   const byLabel = new Map<string, Choice[]>();
   const visited = new Set<string>();
@@ -182,7 +181,7 @@ export function placementGroups(
         depth > 0
           ? `${"　".repeat(depth - 1)}└ ${placeLabel(item)} · ${itemName(item)}`
           : item.parentId === null
-            ? mixedKinds.has(item.kind)
+            ? isMixedKind(item.kind)
               ? `${ITEM_KIND_LABELS[item.kind]} · ${itemName(item)}`
               : itemName(item)
             : `${placeLabel(item)} · ${itemName(item)}`;
