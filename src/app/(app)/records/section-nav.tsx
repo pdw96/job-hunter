@@ -7,7 +7,7 @@ import { activeSection } from "./section-nav-active";
 // 묶음 제목이 이 선(화면 위에서 px) 위로 올라가면 그 묶음을 보고 있다고 본다. 좁은 화면의 목차 줄 아래쯤
 const LINE = 120;
 
-// 이력 탭의 목차(섹션은 SECTION_KINDS 순서). 넓은 화면(xl)에서는 본문 오른쪽 바깥에 세로로 따라오고, 좁은 화면에서는 탭 아래 가로줄로 붙는다.
+// 이력 탭의 목차(섹션은 SECTION_GROUPS의 4묶음). 넓은 화면(xl)에서는 본문 오른쪽 바깥에 세로로 따라오고, 좁은 화면에서는 탭 아래 가로줄로 붙는다.
 // 부모는 position: relative인 상자여야 한다(넓은 화면에서 그 상자 높이만큼 따라온다). aside는 넓은 화면에서만 목차 아래에 함께 따라온다
 export function SectionNav({ sections = SECTIONS, aside }: { sections?: { id: string; label: string }[]; aside?: React.ReactNode }) {
   const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);

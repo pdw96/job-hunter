@@ -1,4 +1,4 @@
-import { ITEM_KIND_LABELS, ITEM_KINDS, canPlace, SECTION_KINDS, type ItemKind } from "./item-kinds";
+import { ITEM_KIND_LABELS, ITEM_KINDS, canPlace, SECTION_GROUPS, SECTION_KINDS, type ItemKind } from "./item-kinds";
 import type { Item } from "./items-repo";
 import type { Scope } from "./options";
 import { narrowerScope } from "./scene-rules";
@@ -168,9 +168,12 @@ export function placementGroups(
     else roots.push(item);
   }
 
-  const byKind = new Map<ItemKind, Choice[]>();
+  // 묶음 이름(없는 종류는 자기 종류 이름)으로 모은다. 여러 종류가 섞이는 묶음의 맨 위 항목은 `종류 · 이름`
+  const mixedKinds = new Set(SECTION_GROUPS.filter((group) => group.kinds.length > 1).flatMap((group) => group.kinds));
+  const groupLabel = (kind: ItemKind) => SECTION_GROUPS.find((group) => group.kinds.includes(kind))?.label ?? ITEM_KIND_LABELS[kind];
+  const byLabel = new Map<string, Choice[]>();
   const visited = new Set<string>();
-  function walk(item: Item, depth: number, kind: ItemKind, out: Choice[]) {
+  function walk(item: Item, depth: number, out: Choice[]) {
     if (visited.has(item.id)) return;
     visited.add(item.id);
     let next = depth;
@@ -179,22 +182,23 @@ export function placementGroups(
         depth > 0
           ? `${"　".repeat(depth - 1)}└ ${placeLabel(item)} · ${itemName(item)}`
           : item.parentId === null
-            ? itemName(item)
+            ? mixedKinds.has(item.kind)
+              ? `${ITEM_KIND_LABELS[item.kind]} · ${itemName(item)}`
+              : itemName(item)
             : `${placeLabel(item)} · ${itemName(item)}`;
       out.push({ value: item.id, label: clip(label) });
       next = depth + 1;
     }
-    for (const child of children.get(item.id) ?? []) walk(child, next, kind, out);
+    for (const child of children.get(item.id) ?? []) walk(child, next, out);
   }
-  const kinds: ItemKind[] = [...SECTION_KINDS];
+  const labels: string[] = SECTION_GROUPS.map((group) => group.label);
   for (const root of roots) {
-    if (!kinds.includes(root.kind)) kinds.push(root.kind);
-    const out = byKind.get(root.kind) ?? [];
-    walk(root, 0, root.kind, out);
-    byKind.set(root.kind, out);
+    const label = groupLabel(root.kind);
+    if (!labels.includes(label)) labels.push(label);
+    const out = byLabel.get(label) ?? [];
+    walk(root, 0, out);
+    byLabel.set(label, out);
   }
-  const groups = kinds
-    .map((kind) => ({ label: ITEM_KIND_LABELS[kind], options: byKind.get(kind) ?? [] }))
-    .filter((group) => group.options.length > 0);
+  const groups = labels.map((label) => ({ label, options: byLabel.get(label) ?? [] })).filter((group) => group.options.length > 0);
   return { current, top: canPlace(moving.kind, null) ? { value: "", label: "맨 위" } : null, groups };
 }

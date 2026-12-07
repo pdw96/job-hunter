@@ -1,19 +1,17 @@
-import type { ItemKind } from "@/modules/experiences/item-kinds";
-
 // 섹션별 개수와 확인이 필요한 항목. 넓은 화면에서는 목차 아래(오른쪽), 좁은 화면에서는 목록 위에 놓인다
 export function SideSummary({
   counts,
   needsCheck,
 }: {
-  counts: { kind: ItemKind; label: string; count: number }[];
+  counts: { id: string; label: string; count: number }[];
   needsCheck: { id: string; label: string }[];
 }) {
   return (
     <div className="space-y-3 text-sm">
       <ul className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-foreground/10 px-3 py-2 xl:block xl:space-y-0.5">
-        {counts.map(({ kind, label, count }) => (
-          <li key={kind}>
-            <a href={`#sec-${kind}`} className={`flex justify-between gap-2 ${count === 0 ? "text-foreground/40" : "text-foreground/70"}`}>
+        {counts.map(({ id, label, count }) => (
+          <li key={id}>
+            <a href={`#sec-${id}`} className={`flex justify-between gap-2 ${count === 0 ? "text-foreground/40" : "text-foreground/70"}`}>
               <span>{label}</span>
               <span className="tabular-nums">{count}</span>
             </a>
